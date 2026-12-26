@@ -153,7 +153,7 @@ test('FFLogsClient 使用 OAuth + GraphQL 并正确分页事件', async () => {
   assert.equal(second.variables.startTime, 5000);
 });
 
-test('FFLogsClient.fetchFightEvents 同时抓取我方施法与敌方读条', async () => {
+test('FFLogsClient.fetchFightEvents 同时抓取我方施法、敌方读条与战斗员等级', async () => {
   const testFight = { id: 7, startTime: 1000, endTime: 60000 };
   const eventRequests = [];
   let tokenCalls = 0;
@@ -176,6 +176,8 @@ test('FFLogsClient.fetchFightEvents 同时抓取我方施法与敌方读条', as
         ];
       } else if (variables.dataType === 'Casts' && variables.hostilityType === 'Friendlies') {
         data = [{ type: 'cast', timestamp: 3000, sourceID: 1, abilityGameID: 7531 }];
+      } else if (variables.dataType === 'CombatantInfo') {
+        data = [{ type: 'combatantinfo', timestamp: 0, sourceID: 1, level: 100 }];
       }
       return jsonResponse({
         data: {
@@ -204,6 +206,9 @@ test('FFLogsClient.fetchFightEvents 同时抓取我方施法与敌方读条', as
   assert.equal(events.casts[0].sourceID, 1);
   assert.equal(events.enemyCasts.length, 2);
   assert.equal(events.enemyCasts[0].type, 'begincast');
+  assert.equal(events.combatantInfo.length, 1);
+  assert.equal(events.combatantInfo[0].level, 100);
+  assert.ok(eventRequests.some((item) => item.dataType === 'CombatantInfo'));
   assert.ok(tokenCalls >= 1);
 });
 

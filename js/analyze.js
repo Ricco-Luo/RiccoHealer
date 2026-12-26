@@ -6,6 +6,8 @@
    - 团队减伤覆盖条
    ========================================================= */
 
+import { DEFAULT_LEVEL, resolveGameDataForLevel } from './data.js';
+
 export const STATUS_OFFSET = 1_000_000;
 export const DEFAULT_WINDOW_MS = 900;
 const AUTO_ATTACK_RE = /^(攻击|Attack|Attacke|Attaque|攻撃|공격|unknown_[0-9a-f]{4})$/i;
@@ -308,6 +310,58 @@ function abilityNameFor(abilityId, abilityMap, actionNames) {
   const apiName = abilityMap.get(abilityId)?.name;
   if (apiName) return apiName;
   return `未知技能 #${abilityId}`;
+}
+
+/**
+ * 把 Boss 读条与命中玩家的伤害机制按技能 ID（其次同名）及生效时间关联。
+ * 未找到对应机制的读条仍保留，并记录技能元数据里的伤害类型供详情展示。
+ */
+function linkBossCastsToMechanics(bossCasts, mechanics, abilityMap) {
+  for (const cast of bossCasts) {
+    const nearby = mechanics
+      .filter((mechanic) => Math.abs(mechanic.time - cast.end) <= 1.5)
+      .sort(
+        (a, b) =>
+          Math.abs(a.time - cast.end) - Math.abs(b.time - cast.end)
+      );
+    const match =
+      nearby.find((mechanic) => mechanic.abilityId === cast.abilityId) ||
+      nearby.find((mechanic) => mechanic.name === cast.name) ||
+      null;
+    cast.mechanicIndex = match ? match.index : null;
+    const ability = abilityMap.get(cast.abilityId);
+    cast.damageType = match
+      ? match.damageType
+      : ability?.type
+        ? detectDamageType(ability.type)
+        : 'unknown';
+  }
+}
+
+/**
+ * 从战斗员信息事件识别战斗等级（取出现次数最多的玩家等级）。
+ * 找不到 CombatantInfo 时退回 100 级，并在结果中标注来源。
+ */
+export function detectFightLevel(raw) {
+  const counts = new Map();
+  for (const event of raw.events?.combatantInfo || []) {
+    if (event.type !== 'combatantinfo') continue;
+    const level = Number(event.level);
+    if (!Number.isFinite(level) || level < 1 || level > 100) continue;
+    counts.set(level, (counts.get(level) || 0) + 1);
+  }
+  let bestLevel = null;
+  let bestCount = 0;
+  for (const [level, count] of counts) {
+    if (count > bestCount) {
+      bestLevel = level;
+      bestCount = count;
+    }
+  }
+  if (bestLevel != null) {
+    return { level: bestLevel, source: 'combatantinfo' };
+  }
+  return { level: DEFAULT_LEVEL, source: 'default' };
 }
 
 /**
@@ -879,12 +933,14 @@ export function analyzeFight(raw, gameData, options = {}) {
   const abilityMap = new Map(
     (raw.abilities || []).map((ability) => [Number(ability.gameID), ability])
   );
-  const party = resolveParty(raw, gameData);
+  const levelInfo = detectFightLevel(raw);
+  const levelGameData = resolveGameDataForLevel(gameData, levelInfo.level);
+  const party = resolveParty(raw, levelGameData);
   const partyIds = new Set(party.map((player) => player.id));
   const meta = buildMeta(raw);
 
   // 状态区间
-  const intervals = buildStatusIntervals(raw, gameData, partyIds);
+  const intervals = buildStatusIntervals(raw, levelGameData, partyIds);
   const intervalIndex = indexIntervalsByTarget(intervals);
 
   // 伤害机制
@@ -892,7 +948,7 @@ export function analyzeFight(raw, gameData, options = {}) {
     raw,
     partyIds,
     abilityMap,
-    gameData.actionNames,
+    levelGameData.actionNames,
     opts
   );
   const mechanics = groupDamageEvents(normalizedDamage, opts.windowMs);
@@ -923,14 +979,15 @@ export function analyzeFight(raw, gameData, options = {}) {
     mechanic.index = index;
   });
 
-  // 施法：仅保留已知的防御/护盾技能
+  // 施法：仅保留当前等级已学会的防御/护盾技能
   const casts = [];
   for (const event of raw.events?.casts || []) {
     if (event.type !== 'cast') continue;
     const sourceId = Number(event.sourceID);
     if (!partyIds.has(sourceId)) continue;
-    const action = gameData.actionsById.get(Number(event.abilityGameID));
+    const action = levelGameData.actionsById.get(Number(event.abilityGameID));
     if (!action) continue;
+    if (Number(action.minLevel) > levelInfo.level) continue;
     const time = roundMsToSeconds(
       ((Number(event.timestamp) || 0) - (Number(raw.fight?.startTime) || 0)) / 1000
     );
@@ -951,8 +1008,9 @@ export function analyzeFight(raw, gameData, options = {}) {
     partyIds,
     meta.duration,
     abilityMap,
-    gameData.actionNames
+    levelGameData.actionNames
   );
+  linkBossCastsToMechanics(bossCasts, mechanics, abilityMap);
 
   const coverageBars = buildCoverageBars(intervals, partyIds, meta.duration);
   const coverageTimeline = buildCoverageTimeline(coverageBars);
@@ -964,6 +1022,9 @@ export function analyzeFight(raw, gameData, options = {}) {
     mechanics,
     casts,
     bossCasts,
+    level: levelInfo.level,
+    levelSource: levelInfo.source,
+    gameData: levelGameData,
     coverageBars,
     coverageTimeline,
     statusIntervals: intervals,

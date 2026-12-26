@@ -2496,13 +2496,15 @@ select:focus {
 .tl-label-skill {
   gap: 8px;
   padding: 0 14px 0 16px;
+  overflow: visible;
   background: #ffffff;
 }
 
 .tl-label-skill .gi {
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
+  width: var(--skill-row-h, 36px);
+  height: var(--skill-row-h, 36px);
+  border-radius: 0;
+  font-size: 10px;
 }
 
 .tl-label-skill .lane-text {
@@ -2521,9 +2523,9 @@ select:focus {
 
 .sk-cd {
   position: absolute;
-  top: 1px;
+  top: 4px;
   z-index: 2;
-  height: calc(var(--skill-row-h, 36px) - 2px);
+  height: calc(var(--skill-row-h, 36px) - 8px);
   border-radius: 6px;
   background: linear-gradient(180deg, rgba(43, 98, 181, 0.66), rgba(43, 98, 181, 0.3));
   box-shadow: 0 0 0 1px rgba(43, 98, 181, 0.22);
@@ -2531,9 +2533,9 @@ select:focus {
 
 .sk-cover {
   position: absolute;
-  top: 1px;
+  top: 4px;
   z-index: 3;
-  height: calc(var(--skill-row-h, 36px) - 2px);
+  height: calc(var(--skill-row-h, 36px) - 8px);
   border-radius: 6px;
   background: linear-gradient(180deg, rgba(12, 127, 114, 0.98), rgba(12, 127, 114, 0.7));
 }
@@ -2570,6 +2572,28 @@ select:focus {
   gap: 1px;
 }
 
+button.boss-cast-item {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
+
+button.boss-cast-item:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.boss-cast-item:hover .boss-cast-label,
+.boss-cast-item.is-selected .boss-cast-label {
+  border-color: rgba(159, 102, 13, 0.5);
+  background: #fff1d6;
+}
+
 .boss-cast-label {
   display: inline-flex;
   align-items: center;
@@ -2599,6 +2623,7 @@ select:focus {
 
 .boss-cast-bar {
   position: relative;
+  display: block;
   height: 6px;
   border-radius: 4px;
   background: linear-gradient(180deg, rgba(159, 102, 13, 0.88), rgba(159, 102, 13, 0.48));

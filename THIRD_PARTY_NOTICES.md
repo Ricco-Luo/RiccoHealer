@@ -8,7 +8,7 @@ RiccoHealer 是非官方粉丝工具，与 Square Enix、FF Logs、XIVAPI 均无
 
 - `data/actions.json`、`data/jobs.json`、`data/action-names.json`
 - `data/statuses.json` 中的中文名称与图标 ID
-- `data/actions.json` 中的持续时间、冷却时间与覆盖标记；少量派生 / 组合技能的等效冷却口径参考 healerbook，详见 `docs/DATA.md`
+- `data/actions.json` 中的学习等级、持续时间、冷却时间与覆盖标记；`data/levels.json` 中的等级特性覆盖（CD、持续时间、减伤百分比）；少量派生 / 组合技能的等效冷却口径参考 healerbook，详见 `docs/DATA.md`
 
 来源：
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   analyzeFight,
   detectDamageType,
+  detectFightLevel,
   toStatusId,
 } from '../js/analyze.js';
 import { buildDemoRaw } from '../js/demo.js';
@@ -349,6 +350,49 @@ test('同技能伤害按 0.9s 窗口聚合，可用 windowMs 调整', () => {
   assert.equal(split.mechanics.length, 3);
 });
 
+test('战斗等级从 CombatantInfo 取众数，缺失时回退 100 级', () => {
+  assert.deepEqual(
+    detectFightLevel({
+      events: {
+        combatantInfo: [
+          { type: 'combatantinfo', sourceID: 1, level: 100 },
+          { type: 'combatantinfo', sourceID: 2, level: 90 },
+          { type: 'combatantinfo', sourceID: 3, level: 90 },
+        ],
+      },
+    }),
+    { level: 90, source: 'combatantinfo' }
+  );
+  assert.deepEqual(detectFightLevel({ events: {} }), {
+    level: 100,
+    source: 'default',
+  });
+});
+
+test('90 级战报按等级降低 CD、缩短持续时间并过滤未学习技能', () => {
+  const raw = makeRaw();
+  raw.events.combatantInfo = [
+    { type: 'combatantinfo', timestamp: 0, sourceID: 1, level: 90 },
+    { type: 'combatantinfo', timestamp: 0, sourceID: 2, level: 90 },
+  ];
+  raw.events.casts = [
+    { type: 'cast', timestamp: 9000, sourceID: 1, targetID: 1, abilityGameID: 7535 },
+    { type: 'cast', timestamp: 9000, sourceID: 2, targetID: 1, abilityGameID: 16542 },
+    { type: 'cast', timestamp: 9000, sourceID: 2, targetID: 1, abilityGameID: 37013 },
+  ];
+  const analysis = analyzeFight(raw, gameData);
+  assert.equal(analysis.level, 90);
+  assert.equal(analysis.levelSource, 'combatantinfo');
+
+  assert.deepEqual(
+    analysis.casts.map((cast) => cast.abilityId).sort((a, b) => a - b),
+    [7535, 16542]
+  );
+  assert.equal(analysis.gameData.actionsById.get(16542).cooldown, 90);
+  assert.equal(analysis.gameData.actionsById.get(7535).duration, 10);
+  assert.equal(analysis.gameData.statusesById.get(1934).physical, 0.9);
+});
+
 test('Boss 读条：成对 begincast/cast 生成起止点，忽略瞬发、中断与过期读条', () => {
   const raw = makeRaw();
   raw.events.enemyCasts = [
@@ -371,12 +415,17 @@ test('Boss 读条：成对 begincast/cast 生成起止点，忽略瞬发、中�
   assert.equal(analysis.bossCasts[0].start, 14);
   assert.equal(analysis.bossCasts[0].end, 18);
   assert.equal(analysis.bossCasts[0].sourceId, 99);
+  // 本 fixture 的伤害在 10s，读条在 14–18s，不应错误关联；类型回退到技能元数据。
+  assert.equal(analysis.bossCasts[0].mechanicIndex, null);
+  assert.equal(analysis.bossCasts[0].damageType, 'magical');
 });
 
 test('内置演示战报的关键结果稳定', () => {
   const raw = buildDemoRaw(gameData);
   const analysis = analyzeFight(raw, gameData);
 
+  assert.equal(analysis.level, 100);
+  assert.equal(analysis.levelSource, 'combatantinfo');
   assert.equal(analysis.mechanics.length, 12);
   assert.equal(analysis.stats.fullyCovered, 10);
   assert.equal(analysis.stats.partial, 1);
@@ -393,6 +442,11 @@ test('内置演示战报的关键结果稳定', () => {
   assert.equal(analysis.bossCasts.length, 12);
   assert.equal(analysis.bossCasts[0].start, 14);
   assert.equal(analysis.bossCasts[0].end, 18);
+  assert.equal(analysis.bossCasts[0].mechanicIndex, 0);
+  assert.equal(analysis.bossCasts[0].damageType, 'magical');
+  assert.ok(
+    analysis.bossCasts.every((cast) => Number.isInteger(cast.mechanicIndex))
+  );
   assert.ok(analysis.coverageBars.length > 0);
   assert.ok(analysis.coverageTimeline.maxCount >= 5);
   assert.equal(analysis.party[0].job, 'SCH');

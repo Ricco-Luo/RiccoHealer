@@ -122,7 +122,12 @@ function skillBarsHtml(skill, pps, duration) {
 }
 
 export function renderTimelineHtml(analysis, gameData, options) {
-  const { pps, labelWidth, selectedIndex = null } = options;
+  const {
+    pps,
+    labelWidth,
+    selectedIndex = null,
+    selectedBossCastIndex = null,
+  } = options;
   const duration = Math.max(1, Number(analysis.meta.duration) || 1);
   const innerWidth = Math.ceil(TL_PAD + duration * pps + TL_RIGHT_TAIL);
   const statusesById = gameData.statusesById;
@@ -242,15 +247,23 @@ export function renderTimelineHtml(analysis, gameData, options) {
   const bossCastLane = bossCastItems.length
     ? `<div class="tl-lane tl-lane-boss-cast" style="height:${bossCastHeight}px">
         ${bossCastItems
-          .map((item) => {
+          .map((item, index) => {
             const top = BOSS_CAST_TOP + item.row * BOSS_CAST_ROW_H;
-            return `<div class="boss-cast-item" style="left:${item.x}px;top:${top}px;width:${item.width}px">
-              <div class="boss-cast-label">
+            const matched = Number.isInteger(item.cast.mechanicIndex);
+            const selected =
+              (matched && item.cast.mechanicIndex === selectedIndex) ||
+              (!matched && index === selectedBossCastIndex);
+            const clickAttr = matched
+              ? `data-mechanic="${item.cast.mechanicIndex}"`
+              : `data-boss-cast="${index}"`;
+            const aria = `${item.name}，读条开始 ${item.startLabel}，生效 ${item.endLabel}`;
+            return `<button type="button" class="boss-cast-item boss-cast-btn${selected ? ' is-selected' : ''}" style="left:${item.x}px;top:${top}px;width:${item.width}px" ${clickAttr} aria-label="${escapeHtml(aria)}">
+              <span class="boss-cast-label">
                 <span class="boss-cast-name">${escapeHtml(item.name)}</span>
                 <span class="boss-cast-time">读条开始 ${item.startLabel} → 生效 ${item.endLabel}</span>
-              </div>
-              <div class="boss-cast-bar" style="width:${item.barWidth}px"></div>
-            </div>`;
+              </span>
+              <span class="boss-cast-bar" style="width:${item.barWidth}px"></span>
+            </button>`;
           })
           .join('')}
       </div>`
@@ -326,12 +339,17 @@ export function renderTimelineHtml(analysis, gameData, options) {
   const selected = Number.isInteger(selectedIndex)
     ? analysis.mechanics[selectedIndex]
     : null;
+  const selectedBossCast =
+    selected == null && Number.isInteger(selectedBossCastIndex)
+      ? bossCasts[selectedBossCastIndex]
+      : null;
+  const cursorTime = selected != null ? selected.time : selectedBossCast?.end;
   const cursor =
-    selected != null
-      ? `<div class="tl-cursor" style="left:${TL_PAD + Math.min(selected.time, duration) * pps}px" aria-hidden="true"></div>`
+    cursorTime != null
+      ? `<div class="tl-cursor" style="left:${TL_PAD + Math.min(cursorTime, duration) * pps}px" aria-hidden="true"></div>`
       : '';
 
-  return `<div class="tl-frame" style="--tl-label-w:${labelWidth}px" role="group" aria-label="减伤时间轴">
+  return `<div class="tl-frame" style="--tl-label-w:${labelWidth}px;--skill-row-h:${SKILL_ROW_H}px" role="group" aria-label="减伤时间轴">
     <div class="tl-top">
       <div class="tl-corner">
         <span class="tl-corner-title">时间轴</span>

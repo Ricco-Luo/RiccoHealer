@@ -13,6 +13,7 @@ export function loadFullGameData() {
     actions: read('actions.json'),
     statuses: read('statuses.json'),
     names: read('action-names.json'),
+    levels: read('levels.json'),
   });
   return cached;
 }

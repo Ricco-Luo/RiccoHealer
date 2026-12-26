@@ -18,6 +18,12 @@ export const EVENT_DATA_TYPES = [
   },
   { key: 'buffs', dataType: 'Buffs', label: '增益状态', preRollMs: 30000 },
   { key: 'debuffs', dataType: 'Debuffs', label: '减益状态', preRollMs: 30000 },
+  {
+    key: 'combatantInfo',
+    dataType: 'CombatantInfo',
+    label: '战斗员等级',
+    preRollMs: 0,
+  },
 ];
 
 /**
@@ -387,6 +393,7 @@ export class FFLogsClient {
       enemyCasts: [],
       buffs: [],
       debuffs: [],
+      combatantInfo: [],
     };
 
     let completedTypes = 0;

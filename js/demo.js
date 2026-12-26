@@ -117,6 +117,12 @@ export function buildDemoRaw(gameData) {
   const enemyCasts = [];
   const buffs = [];
   const debuffs = [];
+  const combatantInfo = PARTY.map((member) => ({
+    type: 'combatantinfo',
+    timestamp: 0,
+    sourceID: member.id,
+    level: 100,
+  }));
 
   const addBuff = (skillKey, sourceId, time, targets) => {
     const skill = SKILLS[skillKey];
@@ -318,6 +324,7 @@ export function buildDemoRaw(gameData) {
       enemyCasts,
       buffs,
       debuffs,
+      combatantInfo,
       damage: [],
     },
   };

@@ -53,6 +53,7 @@ const state = {
   isDemo: false,
   selectedFightId: null,
   selection: null,
+  bossCastSelection: null,
   zoom: { pps: 0, mode: 'default' },
   fitPps: 0,
   timelineScroll: 0,
@@ -207,6 +208,7 @@ function formatDate(ms) {
 function damageTypeLabel(type) {
   if (type === 'physical') return '物理伤害';
   if (type === 'magical') return '魔法伤害';
+  if (type === 'unknown') return '未知类型';
   return '暗属性 / 未知';
 }
 
@@ -331,7 +333,7 @@ function topbarHtml() {
 function footerHtml() {
   return `<footer class="site-footer">
     <div class="footer-inner">
-      <p>RiccoHealer v0.4.2 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
+      <p>RiccoHealer v0.5.0 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
       <p class="footer-links">
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener noreferrer">使用说明</a>
@@ -352,9 +354,10 @@ function renderLanding() {
         <div class="hero-copy">
           <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>FFXIV · FF LOGS REVIEW</p>
           <h1>把一场战报，<br>读成清晰的<span class="text-gradient">减伤时间轴</span>。</h1>
-          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 读条与伤害机制、团队减伤覆盖与每位玩家的技能轨道；悬停时间轴查看实时覆盖人数与效果，快速找到漏减伤的那一下。</p>
+          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 读条与伤害机制、团队减伤覆盖与每位玩家的技能轨道；按战报等级应用 CD / 减伤 / 持续时间，悬停时间轴查看实时覆盖人数与效果。</p>
           <ul class="hero-points">
             <li>${icon('timeline', 17)}<span>Boss 读条、机制与技能覆盖同屏</span></li>
+            <li>${icon('clock', 17)}<span>按战报等级应用 CD、减伤与持续时间</span></li>
             <li>${icon('shield', 17)}<span>每次机制自动判断减伤覆盖</span></li>
             <li>${icon('users', 17)}<span>按玩家复盘，定位漏减伤的人</span></li>
           </ul>
@@ -401,17 +404,17 @@ function renderLanding() {
         <article class="feature-card card">
           <div class="feature-icon feature-icon-gold">${icon('timeline', 21)}</div>
           <h3>机制时间轴</h3>
-          <p>Boss 的读条与伤害机制按真实时间铺开，缩放浏览全程；点击任意机制，立即查看它当时的减伤安排。</p>
+          <p>Boss 的读条与伤害机制按真实时间铺开，缩放浏览全程；点击机制或 Boss 读条，立即查看伤害类型和减伤安排。</p>
         </article>
         <article class="feature-card card">
           <div class="feature-icon feature-icon-teal">${icon('shield', 21)}</div>
           <h3>减伤覆盖</h3>
-          <p>读取 Buff / Debuff 事件，自动判断每个机制生效的团队减伤与护盾，并用真实伤害对比验证。</p>
+          <p>读取 Buff / Debuff 与战斗员等级事件，按战报等级应用数值，自动判断每个机制生效的团队减伤与护盾。</p>
         </article>
         <article class="feature-card card">
           <div class="feature-icon feature-icon-rose">${icon('users', 21)}</div>
           <h3>逐人复盘</h3>
-          <p>每位玩家的每个技能各占一行，方形图标盖在施放起点，覆盖叠在冷却底条上；悬停时间轴还能看到实时覆盖人数与效果。</p>
+          <p>每位玩家的每个技能各占一行，方形图标与行同高并盖在施放起点，覆盖叠在冷却底条上；悬停时间轴还能看到实时覆盖人数与效果。</p>
         </article>
       </section>
     </main>
@@ -466,6 +469,7 @@ function getClient(region) {
 
 function resetViewState() {
   state.selection = null;
+  state.bossCastSelection = null;
   state.zoom = { pps: 0, mode: 'default' };
   state.fitPps = 0;
   state.timelineScroll = 0;
@@ -672,12 +676,19 @@ function reviewHeroHtml() {
       </label>`
     : '';
 
+  const level = Number(analysis.level) || 100;
+  const levelFromInfo = analysis.levelSource === 'combatantinfo';
+  const levelTitle = levelFromInfo
+    ? `按战斗员信息识别为 ${level} 级；技能数据按该等级计算`
+    : `未检测到战斗员等级，技能数据按 ${level} 级默认值计算`;
+
   return `<section class="review-hero">
     <div class="review-hero-main">
       <div class="hero-tags">
         <span class="badge ${isDemo ? 'badge-gold' : 'badge-muted'}">${isDemo ? '演示战报 · 虚构数据' : 'FF LOGS 复盘'}</span>
         <span class="badge ${fight.kill ? 'badge-good' : 'badge-danger'}">${fight.kill ? '击杀' : '团灭'}</span>
         <span class="badge badge-muted">第 ${fight.id} 场</span>
+        <span class="badge badge-muted" data-level="${level}" title="${escapeHtml(levelTitle)}">Lv.${level}${levelFromInfo ? '' : '（默认）'}</span>
       </div>
       <h1 class="review-title">${escapeHtml(title)}</h1>
       ${subtitle ? `<p class="review-subtitle">${escapeHtml(subtitle)}</p>` : ''}
@@ -782,8 +793,8 @@ function renderReview() {
           </div>
           <div id="timeline-mount" class="timeline-mount"></div>
           <div class="timeline-foot">
-            <span class="foot-hint foot-hint-hover">${icon('info', 14)} 悬停时间轴查看该时刻生效的减伤、覆盖人数与效果；点击机制查看详情</span>
-            <span class="foot-hint foot-hint-touch">${icon('info', 14)} 每个技能一行；点按机制查看该时点覆盖与效果</span>
+            <span class="foot-hint foot-hint-hover">${icon('info', 14)} 悬停时间轴查看该时刻生效的减伤、覆盖人数与效果；点击机制或 Boss 读条查看详情</span>
+            <span class="foot-hint foot-hint-touch">${icon('info', 14)} 每个技能一行；点按机制或 Boss 读条查看详情</span>
             <span class="tl-legend" aria-hidden="true" title="Boss 读条按 begincast → cast 配对；技能行方形图标盖在施放起点，技能数据的基础时长绘制覆盖内条与冷却底条（青绿 / 琥珀 = 覆盖 / 持续，蓝色 = 冷却）；顶部团队减伤与悬浮读数按实际 Buff / Debuff 事件计算。">
               <span><i class="lg lg-mech"></i>机制伤害</span>
               <span><i class="lg lg-cover"></i>实际团队减伤</span>
@@ -862,11 +873,16 @@ function mountTimeline({ preserveScroll = false, centerTime = null } = {}) {
   pps = clamp(pps, MIN_PPS, MAX_PPS);
   state.zoom.pps = pps;
 
-  mount.innerHTML = renderTimelineHtml(state.analysis, state.gameData, {
-    pps,
-    labelWidth,
-    selectedIndex: state.selection,
-  });
+  mount.innerHTML = renderTimelineHtml(
+    state.analysis,
+    state.analysis.gameData || state.gameData,
+    {
+      pps,
+      labelWidth,
+      selectedIndex: state.selection,
+      selectedBossCastIndex: state.bossCastSelection,
+    }
+  );
 
   const tracksView = document.getElementById('tl-tracks-view');
   const rulerView = document.getElementById('tl-ruler-view');
@@ -1132,14 +1148,15 @@ function detailOverviewHtml(analysis) {
         <h2>机制详情</h2>
       </div>
     </div>
-    <p class="detail-lead">点击时间轴上的机制，或在下方伤害事件中选中一行，查看当时生效的减伤与护盾。</p>
+    <p class="detail-lead">点击时间轴上的机制或 Boss 读条，或在下方伤害事件中选中一行，查看伤害类型、当时生效的减伤与护盾。</p>
     ${focusHtml}
     <section class="detail-guide">
       <h3>如何看覆盖</h3>
       <ul>
         <li>覆盖按机制<strong>首个伤害时点</strong>判定，只看当时真正生效的减伤与护盾。</li>
-        <li>Boss 读条轨道显示读条类技能的开始与生效时间；技能行里的方形图标与行同高并盖在每次施放条形的起点，覆盖内条叠在冷却底条上。</li>
-        <li>悬停时间轴任意位置可查看该时刻实际生效的减伤与覆盖人数；技能行条形按技能数据绘制覆盖 / 持续与冷却时间。</li>
+        <li>战斗等级由战斗员信息（CombatantInfo）识别；CD、持续时间、减伤百分比和技能可学习等级按该等级计算。</li>
+        <li>Boss 读条轨道显示读条类技能的开始与生效时间，也可点击：关联到命中玩家伤害事件时打开机制详情，否则打开读条详情。技能行左侧图标与条形上的图标同大，条形上的图标与行同高并盖在每次施放条形的起点。</li>
+        <li>悬停时间轴任意位置可查看该时刻实际生效的减伤与覆盖人数；技能行条形按战报等级对应数据绘制覆盖 / 持续与冷却时间。</li>
         <li>Boss 身上的玩家减益（如雪仇、牵制、昏乱）会算作全体覆盖。</li>
         <li>实际减伤率 =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收。</li>
         <li>自动攻击与 DoT 默认不计入机制。</li>
@@ -1183,6 +1200,34 @@ function mitigationItemHtml(item, analysis, gameData) {
     </div>
     <span class="mit-remain" title="机制发生时剩余持续时间">${fmtSeconds(item.remaining)}</span>
   </li>`;
+}
+
+function detailBossCastHtml(cast) {
+  const duration = Math.max(0, cast.end - cast.start);
+  return `<div class="detail-inner">
+    <div class="detail-head">
+      <div>
+        <p class="eyebrow">BOSS CAST · ${fmtTime(cast.end)}</p>
+        <h2>${escapeHtml(cast.name)}</h2>
+      </div>
+      <button type="button" class="icon-btn" data-action="clear-selection" aria-label="取消选中 Boss 读条">${icon('close', 18)}</button>
+    </div>
+    <div class="detail-tags">
+      <span class="time-badge">${fmtTime(cast.start)} → ${fmtTime(cast.end)}</span>
+      <span class="badge badge-muted">${damageTypeLabel(cast.damageType)}</span>
+      <span class="badge badge-muted">读条 ${fmtSeconds(duration)}</span>
+    </div>
+    <div class="metric-grid">
+      <div class="metric"><span>读条开始</span><strong>${fmtTime(cast.start)}</strong></div>
+      <div class="metric"><span>生效</span><strong>${fmtTime(cast.end)}</strong></div>
+      <div class="metric"><span>读条时间</span><strong>${fmtSeconds(duration)}</strong></div>
+    </div>
+    <section class="detail-section">
+      <div class="section-headline"><h3>读条信息</h3></div>
+      <p class="detail-lead">这条读条没有匹配到本场战斗的玩家伤害事件，可能是非伤害技能、未命中或未造成伤害。伤害类型来自 FF Logs 技能数据。</p>
+    </section>
+    <p class="detail-note">${icon('info', 14)} Boss 读条由敌方 Casts 的 begincast → cast 配对；生效点按 cast 时间标记。</p>
+  </div>`;
 }
 
 function detailMechanicHtml(mechanic, analysis, gameData) {
@@ -1268,6 +1313,17 @@ function renderDetail() {
   const mount = document.getElementById('detail-mount');
   if (!mount || !state.analysis) return;
 
+  if (state.bossCastSelection != null) {
+    const cast = state.analysis.bossCasts?.[state.bossCastSelection];
+    if (cast) {
+      mount.innerHTML = detailBossCastHtml(cast);
+      const card = document.getElementById('detail-card');
+      if (card) card.scrollTop = 0;
+      return;
+    }
+    state.bossCastSelection = null;
+  }
+
   if (state.selection == null || !state.analysis.mechanics[state.selection]) {
     if (state.selection != null) state.selection = null;
     mount.innerHTML = detailOverviewHtml(state.analysis);
@@ -1275,7 +1331,7 @@ function renderDetail() {
     mount.innerHTML = detailMechanicHtml(
       state.analysis.mechanics[state.selection],
       state.analysis,
-      state.gameData
+      state.analysis.gameData || state.gameData
     );
   }
 
@@ -1420,6 +1476,7 @@ function selectMechanic(index, { reveal = false, focusDetail = false } = {}) {
   if (!state.analysis) return;
   if (!Number.isInteger(index) || !state.analysis.mechanics[index]) return;
   state.selection = index;
+  state.bossCastSelection = null;
   mountTimeline({ preserveScroll: true });
   renderDetail();
   updateTableSelection();
@@ -1432,9 +1489,25 @@ function selectMechanic(index, { reveal = false, focusDetail = false } = {}) {
   }
 }
 
+function selectBossCast(index) {
+  if (!state.analysis) return;
+  const cast = state.analysis.bossCasts?.[index];
+  if (!cast) return;
+  if (Number.isInteger(cast.mechanicIndex)) {
+    selectMechanic(cast.mechanicIndex);
+    return;
+  }
+  state.selection = null;
+  state.bossCastSelection = index;
+  mountTimeline({ preserveScroll: true });
+  renderDetail();
+  updateTableSelection();
+}
+
 function clearSelection() {
   if (!state.analysis) return;
   state.selection = null;
+  state.bossCastSelection = null;
   mountTimeline({ preserveScroll: true });
   renderDetail();
   updateTableSelection();
@@ -1508,6 +1581,16 @@ function onDocumentClick(event) {
     const fromTable = Boolean(target.closest('#table-mount'));
     selectMechanic(index, { reveal: !fromTimeline, focusDetail: fromTable });
     if (mechanicEl.tagName === 'BUTTON' || mechanicEl.tagName === 'A') {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  const bossCastEl = target.closest('[data-boss-cast]');
+  if (bossCastEl) {
+    const index = Number(bossCastEl.dataset.bossCast);
+    if (Number.isInteger(index)) selectBossCast(index);
+    if (bossCastEl.tagName === 'BUTTON' || bossCastEl.tagName === 'A') {
       event.preventDefault();
     }
   }

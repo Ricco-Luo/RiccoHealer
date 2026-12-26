@@ -20,7 +20,7 @@ test('每个玩家×技能单独一行，并绘制叠放覆盖/冷却条、施�
   });
 
   const analysis = analyzeFight(raw, gameData);
-  const html = renderTimelineHtml(analysis, gameData, {
+  const html = renderTimelineHtml(analysis, analysis.gameData, {
     pps: 2.2,
     labelWidth: 224,
   });
@@ -55,6 +55,11 @@ test('每个玩家×技能单独一行，并绘制叠放覆盖/冷却条、施�
   assert.match(html, /class="tl-label tl-label-boss-cast"/);
   assert.match(html, /class="tl-lane tl-lane-boss-cast"/);
   assert.match(html, /读条开始 0:14 → 生效 0:18/);
+  assert.equal(
+    (html.match(/class="boss-cast-item boss-cast-btn/g) || []).length,
+    analysis.bossCasts.length
+  );
+  assert.match(html, /class="boss-cast-item boss-cast-btn"[^>]*data-mechanic="0"/);
 
   assert.match(html, /覆盖 20s · CD 120s/);
   assert.match(html, /持续 15s · CD 60s/);
@@ -64,6 +69,40 @@ test('每个玩家×技能单独一行，并绘制叠放覆盖/冷却条、施�
   // 备注放在行标题里，不占用行正文。
   assert.match(html, /技能描述为 15 秒；地面效果刷新时实际覆盖可能略长。/);
   assert.match(html, /覆盖 18s/);
+});
+
+test('90 级时间轴使用等级 CD / 持续时间，并隐藏未学习的技能', () => {
+  const raw = buildDemoRaw(gameData);
+  raw.events.combatantInfo.forEach((event) => {
+    event.level = 90;
+  });
+  raw.events.casts.push({
+    type: 'cast',
+    timestamp: 38000,
+    sourceID: 1,
+    targetID: 1,
+    abilityGameID: 16542,
+  });
+
+  const analysis = analyzeFight(raw, gameData);
+  assert.equal(analysis.level, 90);
+  const html = renderTimelineHtml(analysis, analysis.gameData, {
+    pps: 2.2,
+    labelWidth: 224,
+  });
+
+  assert.match(html, /持续 15s · CD 90s/);
+  assert.match(html, /覆盖 10s · CD 60s/);
+  assert.doesNotMatch(html, /意气轩昂之策/);
+
+  const effects = collectActiveEffects(
+    analysis.statusIntervals,
+    new Set(analysis.party.map((player) => player.id)),
+    80
+  );
+  const troubadour = effects.find((effect) => effect.meta.name === '行吟');
+  assert.ok(troubadour);
+  assert.equal(troubadour.meta.physical, 0.9);
 });
 
 test('collectActiveEffects 返回指定时刻的覆盖人数、来源方与效果', () => {

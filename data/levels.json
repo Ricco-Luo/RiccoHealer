@@ -1,0 +1,96 @@
+{
+  "actions": {
+    "3542": [
+      {
+        "maxLevel": 73,
+        "duration": 4
+      }
+    ],
+    "7382": [
+      {
+        "maxLevel": 81,
+        "duration": 6
+      }
+    ],
+    "16464": [
+      {
+        "maxLevel": 81,
+        "duration": 6
+      }
+    ],
+    "3585": [
+      {
+        "maxLevel": 87,
+        "cooldown": 120
+      }
+    ],
+    "7405": [
+      {
+        "maxLevel": 87,
+        "cooldown": 120
+      }
+    ],
+    "16889": [
+      {
+        "maxLevel": 87,
+        "cooldown": 120
+      }
+    ],
+    "16012": [
+      {
+        "maxLevel": 87,
+        "cooldown": 120
+      }
+    ],
+    "7535": [
+      {
+        "maxLevel": 97,
+        "duration": 10
+      }
+    ],
+    "7549": [
+      {
+        "maxLevel": 97,
+        "duration": 10
+      }
+    ],
+    "7560": [
+      {
+        "maxLevel": 97,
+        "duration": 10
+      }
+    ],
+    "16542": [
+      {
+        "maxLevel": 97,
+        "cooldown": 90
+      }
+    ]
+  },
+  "statuses": {
+    "1934": [
+      {
+        "maxLevel": 97,
+        "physical": 0.9,
+        "magical": 0.9,
+        "darkness": 1
+      }
+    ],
+    "1951": [
+      {
+        "maxLevel": 97,
+        "physical": 0.9,
+        "magical": 0.9,
+        "darkness": 1
+      }
+    ],
+    "1826": [
+      {
+        "maxLevel": 97,
+        "physical": 0.9,
+        "magical": 0.9,
+        "darkness": 1
+      }
+    ]
+  }
+}
