@@ -1,0 +1,90 @@
+{
+  "PLD": {
+    "name": "骑士",
+    "role": "tank"
+  },
+  "WAR": {
+    "name": "战士",
+    "role": "tank"
+  },
+  "DRK": {
+    "name": "暗黑骑士",
+    "role": "tank"
+  },
+  "GNB": {
+    "name": "绝枪战士",
+    "role": "tank"
+  },
+  "WHM": {
+    "name": "白魔法师",
+    "role": "healer"
+  },
+  "SCH": {
+    "name": "学者",
+    "role": "healer"
+  },
+  "AST": {
+    "name": "占星术士",
+    "role": "healer"
+  },
+  "SGE": {
+    "name": "贤者",
+    "role": "healer"
+  },
+  "MNK": {
+    "name": "武僧",
+    "role": "dps"
+  },
+  "DRG": {
+    "name": "龙骑士",
+    "role": "dps"
+  },
+  "NIN": {
+    "name": "忍者",
+    "role": "dps"
+  },
+  "SAM": {
+    "name": "武士",
+    "role": "dps"
+  },
+  "RPR": {
+    "name": "钐镰客",
+    "role": "dps"
+  },
+  "VPR": {
+    "name": "蝰蛇剑士",
+    "role": "dps"
+  },
+  "BRD": {
+    "name": "吟游诗人",
+    "role": "dps"
+  },
+  "MCH": {
+    "name": "机工士",
+    "role": "dps"
+  },
+  "DNC": {
+    "name": "舞者",
+    "role": "dps"
+  },
+  "BLM": {
+    "name": "黑魔法师",
+    "role": "dps"
+  },
+  "SMN": {
+    "name": "召唤师",
+    "role": "dps"
+  },
+  "RDM": {
+    "name": "赤魔法师",
+    "role": "dps"
+  },
+  "PCT": {
+    "name": "绘灵法师",
+    "role": "dps"
+  },
+  "BLU": {
+    "name": "青魔法师",
+    "role": "dps"
+  }
+}

@@ -1,0 +1,161 @@
+# RiccoHealer
+
+基于 FF Logs 的 FF14 **减伤时间轴与减伤覆盖复盘工具**。纯静态、零依赖，直接托管在 GitHub Pages 即可访问。
+
+![RiccoHealer 演示战报](docs/preview.png)
+
+> 截图来自内置演示战报（虚构数据）。
+
+## 目前能做什么
+
+- 粘贴 FF Logs 战报链接，读取一场战斗的伤害、施法、Buff 与 Debuff 事件（支持国服 `cn.fflogs.com` 与国际服 `www.fflogs.com`）。
+- 把 Boss 伤害机制按时间铺开，自动聚合同一机制的多段 / 多目标伤害。
+- 每个机制给出：原始伤害、实际伤害、护盾吸收、实际减伤率、命中的玩家，以及覆盖到多少人。
+- 详情面板列出该机制时点真正生效的减伤与护盾：来源玩家、作用于谁、效果数值、剩余时间。
+- 时间轴包含三个信息层：
+  - **机制伤害**：时间点 + 伤害技能；
+  - **团队减伤**：对 2 名以上队员生效的 Buff 与 Boss 目标减的叠加层数；
+  - **玩家施法**：每名玩家一条轨道，展示防御 / 护盾技能的施放时机。
+- 事件表支持「全部 / 有缺口 / 无覆盖」筛选和机制名称搜索。
+- 内置一场 7 分钟的演示战报，无需 FF Logs 凭证即可体验。
+- API 凭证只保存在当前浏览器的 `localStorage` 中；战报请求直接从浏览器发往 FF Logs API，本项目没有后端服务。
+
+## 快速开始
+
+不需要构建、不需要安装依赖。**请不要直接双击 `index.html`**：ES Module 和 `fetch` 会被 `file://` 拦截。
+
+```powershell
+npm run dev
+# http://127.0.0.1:5173/
+```
+
+或者使用任意静态文件服务器：
+
+```powershell
+python -m http.server 8000
+# http://localhost:8000/
+```
+
+也可以直接访问部署后的 GitHub Pages 地址。
+
+### 配置 FF Logs API 凭证
+
+1. 登录 [FF Logs](https://www.fflogs.com/)（国服使用 [cn.fflogs.com](https://cn.fflogs.com/)）。
+2. 进入账号设置 → **Web API / 网页 API** → **Manage Your Clients**（[fflogs.com/api/clients/](https://www.fflogs.com/api/clients/)）。
+3. 点击 **Create Client**：应用名称随意，Redirect URL 填 `http://localhost`，保持 Public Client 不勾选。
+4. 创建后复制 **Client ID** 与 **Client Secret**（Secret 通常只显示一次）。
+5. 回到页面，点击右上角 **API 凭证**，粘贴并保存。
+
+> 凭证仅用于浏览器向 FF Logs 官方 OAuth 接口换取访问令牌。纯前端工具无法对保存在浏览器中的密钥加密，请只在个人设备上使用。
+
+### 导入链接
+
+支持以下形式：
+
+```text
+https://cn.fflogs.com/reports/<reportCode>?fight=3
+https://cn.fflogs.com/reports/<reportCode>?fight=last
+https://www.fflogs.com/reports/<reportCode>?fight=1
+```
+
+- `?fight=数字`：指定第几场战斗。
+- `?fight=last`：最后一场战斗（包括团灭场）。
+- **不写 fight 参数**：自动选择最后一场**击杀**；如果没有击杀，则选择最后一场战斗。
+- 战报包含多场战斗时，复盘页右上角可以切换战斗。
+
+## 覆盖是怎么判定的
+
+1. 通过 OAuth Client Credentials 获取访问令牌，读取所选战斗的 `DamageTaken`、`Casts`、`Buffs`、`Debuffs` 事件。
+2. **机制聚合**：同一技能 ID、同一伤害来源、相隔不超过 0.9 秒的伤害事件合并为一个机制；默认排除：
+   - 自动攻击（`Attack` / `攻击` 等）；
+   - DoT tick（`tick: true`）；
+   - `calculateddamage` 与玩家来源的伤害；
+   - FF Logs 的合成事件（abilityID `500000`）。
+3. **状态区间**：只保留来源玩家属于本场队伍的状态；状态 ID 从 `abilityGameID - 1000000` 还原。处理 apply / refresh / remove，移除缺失时按事件 `duration` 或战斗结束兜底。Buff / Debuff 拉取会额外向前多取 30 秒，以覆盖开战前已存在的状态。
+4. **覆盖判定**：按机制**首个伤害时点**，检查每个命中目标身上的百分比减伤 / 护盾，并检查伤害来源（Boss）身上的玩家目标减。百分比状态只在该伤害类型确实被降低时计入（物理 / 魔法 / 暗属性）。同名状态不叠加。
+5. **实际减伤率** =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收；原始伤害优先取 `unmitigatedAmount`，缺失时按 `amount + absorbed` 与 `multiplier` 推算。
+6. **覆盖 X / Y** 表示机制命中的 Y 个玩家中，有多少人至少被一层有效减伤或护盾覆盖。
+
+## 已知限制
+
+- 这是第一版复盘工具，不是规划器：还没有治疗时间轴、HP 曲线、拖拽编辑、自动排轴、导出 / 分享链接等功能。
+- 玩家轨道展示的是一份**精选防御 / 护盾技能表**（当前 80 个动作），不是所有技能；治疗技能和多数常规输出技能不会显示。
+- 护盾按「Buff 是否在生效」计入覆盖，没有逐盾归属剩余盾量；同一个玩家身上多个盾也不会按吸收量拆分。
+- 部分防御机制（如格挡、招架、免死）没有完整建模；无敌类状态使用状态数据中的 0 倍率参与覆盖。
+- 没有读取 `CombatantInfo`，开战前 30 秒以前施加且仍在持续的状态可能缺失。
+- 伤害类型来自 FF Logs `masterData.abilities.type`：`128` 物理、`1024` 魔法，其余回退为暗属性 / 未知；未知类型可能导致某些百分比减伤不被计入。
+- 状态倍率、技能名与图标是当前资料版本（国服解包数据）的快照，游戏更新后可能过时，需要重新生成数据文件。
+- 没做玩家隐藏 / 轨道筛选、事件导出、本地缓存战报（只缓存访问令牌）。FF Logs API 也有限流。
+
+## 本地开发与测试
+
+需要 Node.js 18 或更高版本。项目没有运行时依赖。
+
+```powershell
+npm run dev    # 本地静态服务器，默认 http://127.0.0.1:5173/
+npm test       # Node 内置测试运行器，覆盖 URL 解析、OAuth/分页、分析引擎与演示数据
+```
+
+也可以直接使用 Python 的静态服务器；改完后刷新即可，没有构建步骤。
+
+## 部署到 GitHub Pages
+
+仓库根目录就是可发布的静态站点，不需要 GitHub Actions 构建：
+
+1. 将本项目推送到 GitHub 的 `main` 分支。
+2. 仓库 **Settings → Pages → Build and deployment**。
+3. **Source** 选择 `Deploy from a branch`。
+4. **Branch** 选择 `main`，目录选择 `/ (root)`，保存。
+5. 等待 1–3 分钟，访问：
+   - 仓库名为 `my-homepage` 这类项目仓库：`https://<你的用户名>.github.io/<仓库名>/`
+   - 仓库名为 `<你的用户名>.github.io`：`https://<你的用户名>.github.io/`
+
+如果仓库是私有的，需要 GitHub 账号支持私有仓库 Pages；免费账号请使用 Public 仓库。自定义域名可在 Pages 设置里继续配置。
+
+## 项目结构
+
+```text
+index.html                 页面壳与静态对话框
+assets/                    样式、Logo、图标
+js/
+  app.js                   应用控制器、视图模板、事件委托
+  fflogs.js                URL 解析、OAuth、GraphQL、事件分页
+  analyze.js               机制聚合、状态区间、覆盖判定（纯函数）
+  timeline.js              时间轴布局与 HTML 渲染
+  demo.js                  内置演示战报生成
+  data.js                  游戏数据加载
+  utils.js                 格式化、图标、文本宽度等工具
+data/
+  jobs.json                22 个战斗职业
+  actions.json             防御 / 护盾技能表
+  statuses.json            减伤 / 护盾状态及其倍率
+  action-names.json        4.5 万条技能中文名（用于翻译 Boss 机制）
+tests/                     Node 单元测试
+scripts/serve.mjs          零依赖本地静态服务器
+docs/                      README 截图与数据说明
+```
+
+## 数据来源与致谢
+
+- **FF Logs API**：战报、事件与伤害数据。
+- **InfSein/ffxiv-datamining-mixed**：国服 `Action.csv`、`Status.csv`、`ClassJob.csv`（技能 / 状态名称、图标 ID、职业信息）。
+- **[ff14-overlay-vue](https://github.com/Souma-Sumire/ff14-overlay-vue)**：`keigenn.ts` 状态减伤倍率与友方标记（MIT），详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- **[KawashiroNitori/healerbook](https://github.com/KawashiroNitori/healerbook)**（AGPL-3.0）：减伤建模思路、技能表组织方式的参考；未复制其源码。
+- **[SithF/xivtoolssf](https://github.com/SithF/xivtoolssf)**：时间轴交互与 FF Logs 工作流的参考；未复制其源码。
+- 游戏图标在运行时从 XIVAPI CDN 获取；CDN 不可用时回退为文字图标。
+
+具体版本、筛选规则与条目数量见 [docs/DATA.md](docs/DATA.md)。
+
+## 声明
+
+RiccoHealer 是非官方粉丝工具，与 Square Enix、FF Logs、XIVAPI 均无关联。FINAL FANTASY XIV 及相关名称、图标、数据的权利归 Square Enix 所有。
+
+## Roadmap
+
+- 治疗技能轨道与 HP / 治疗量时间轴
+- 按玩家 / 职业隐藏轨道与排列预设
+- 基于 `absorbed` 事件做逐盾吸收归属
+- 读取 `CombatantInfo` 补全开战前状态
+- 事件导出 JSON / CSV、分享链接与预设
+- 可配置的伤害类型覆盖表，处理特殊机制
+- 数据文件自动更新脚本

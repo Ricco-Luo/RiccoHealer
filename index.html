@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RiccoHealer · FF14 减伤复盘</title>
+  <meta name="description" content="基于 FF Logs 的 FF14 减伤时间轴与减伤覆盖复盘工具：导入战报，查看机制伤害、团队减伤覆盖和每位玩家的技能施放。">
+  <meta name="theme-color" content="#080c14">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="preconnect" href="https://xivapi-v2.xivcdn.com" crossorigin>
+  <link rel="preconnect" href="https://www.fflogs.com" crossorigin>
+  <link rel="stylesheet" href="./assets/styles.css">
+  <script>
+    // GitHub Pages 会通过 HTTP(S) 提供页面；直接双击打开时提醒用户改用本地服务器。
+    if (location.protocol === 'file:') {
+      document.addEventListener('DOMContentLoaded', function () {
+        var boot = document.querySelector('[data-boot-message]');
+        if (boot) {
+          boot.innerHTML = '请通过本地服务器或 GitHub Pages 打开本页面。<br>直接双击 index.html 会被浏览器的模块与跨域策略拦截。<br><br>在项目目录运行 <code>npm run dev</code> 或 <code>python -m http.server 8000</code> 后再访问。';
+        }
+      });
+    }
+  </script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#app">跳到主要内容</a>
+
+  <div id="app">
+    <div class="boot">
+      <img class="boot-logo" src="./assets/logo.svg" alt="RiccoHealer" width="56" height="56">
+      <p class="boot-title">RiccoHealer</p>
+      <p class="boot-message" data-boot-message>正在加载技能数据与时间轴引擎…</p>
+      <span class="spinner" aria-hidden="true"></span>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="noscript">
+      本工具需要启用 JavaScript 才能运行。请启用后刷新页面。
+    </div>
+  </noscript>
+
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+  <div id="loading-overlay" class="loading-overlay" hidden>
+    <div class="loading-card" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <p id="loading-text">正在解析战报…</p>
+      <p class="loading-sub">正在向 FF Logs 请求数据，请稍候</p>
+    </div>
+  </div>
+
+  <dialog id="settings-dialog" class="modal" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <header class="modal-head">
+        <div>
+          <p class="eyebrow">FF LOGS API</p>
+          <h2 id="settings-title">配置 API 凭证</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="关闭设置窗口">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="modal-body">
+        <p class="muted">填写 FF Logs 个人 API 客户端凭证。凭证只保存在当前浏览器的 <code>localStorage</code> 中，仅用于直接向 FF Logs 官方接口换取访问令牌。</p>
+
+        <form id="settings-form" autocomplete="off" novalidate>
+          <div class="field">
+            <label class="field-label" for="client-id">Client ID</label>
+            <input id="client-id" name="clientId" type="text" spellcheck="false" autocomplete="off" placeholder="FF Logs Client ID" required>
+          </div>
+          <div class="field">
+            <label class="field-label" for="client-secret">Client Secret</label>
+            <div class="input-with-btn">
+              <input id="client-secret" name="clientSecret" type="password" autocomplete="off" placeholder="FF Logs Client Secret" required>
+              <button type="button" class="btn btn-soft btn-sm" id="secret-toggle" aria-label="显示 Client Secret" aria-pressed="false">显示</button>
+            </div>
+          </div>
+          <p class="form-message" id="settings-message" role="status" aria-live="polite"></p>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="clear-creds">清除凭证</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="save-creds">保存凭证</button>
+          </div>
+        </form>
+
+        <details class="help-details">
+          <summary>如何获取 Client ID / Client Secret？</summary>
+          <ol>
+            <li>登录 <a href="https://www.fflogs.com/" target="_blank" rel="noopener noreferrer">FF Logs</a>（国服请使用 <a href="https://cn.fflogs.com/" target="_blank" rel="noopener noreferrer">cn.fflogs.com</a>）。</li>
+            <li>点击右上角头像，进入 <strong>Settings / 设置</strong>，找到 <strong>Web API / 网页 API</strong>。</li>
+            <li>进入 <a href="https://www.fflogs.com/api/clients/" target="_blank" rel="noopener noreferrer">Manage Your Clients</a>，点击 <strong>Create Client</strong>。</li>
+            <li>应用名称随意；Redirect URL 可以填写 <code>http://localhost</code>；保持 Public Client 不勾选。</li>
+            <li>创建成功后立即复制 <strong>Client ID</strong> 与 <strong>Client Secret</strong>（Secret 通常只显示一次），粘贴到这里保存。</li>
+          </ol>
+          <p class="muted small">国际服与国服使用同一套凭证；请求会按你粘贴的战报域名选择对应区域的 GraphQL 接口。</p>
+        </details>
+
+        <p class="muted small">安全提示：纯前端工具无法对保存在浏览器里的密钥加密。请只在个人设备上使用，不要在公共电脑上保存凭证。</p>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>
