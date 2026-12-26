@@ -667,7 +667,6 @@ select:focus {
   justify-content: space-between;
   gap: 16px;
   width: 100%;
-  max-width: 1480px;
   height: 68px;
   margin: 0 auto;
   padding: 0 28px;
@@ -720,7 +719,6 @@ select:focus {
 
 .landing {
   width: 100%;
-  max-width: 1320px;
   margin: 0 auto;
   padding: clamp(34px, 6vw, 78px) 28px 56px;
 }
@@ -1049,7 +1047,6 @@ select:focus {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 10px 24px;
-  max-width: 1480px;
   margin: 0 auto;
 }
 
@@ -1071,7 +1068,6 @@ select:focus {
 
 .review {
   width: 100%;
-  max-width: 1480px;
   margin: 0 auto;
   padding: 24px 28px 44px;
 }
@@ -1436,7 +1432,7 @@ select:focus {
 .lg-cast {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--gold);
 }
 
@@ -2548,23 +2544,20 @@ select:focus {
 
 .sk-icon {
   position: absolute;
-  top: 1px;
+  top: 17px;
   z-index: 4;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 0;
   background: #ffffff;
-  box-shadow:
-    0 0 0 1px #ffffff,
-    0 1px 4px rgba(15, 23, 42, 0.2);
-  transform: translateX(-50%);
+  box-shadow: 0 0 0 1px rgba(27, 38, 58, 0.16);
 }
 
 .sk-icon .gi {
   width: 100%;
   height: 100%;
-  border-radius: 4px;
+  border-radius: 0;
   font-size: 7px;
 }
 
