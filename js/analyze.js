@@ -566,6 +566,61 @@ function playerBuffBars(groupIntervals, fightDuration) {
 }
 
 /**
+ * 某个时间点的实际生效效果（供时间轴悬浮读数使用）。
+ * - 按状态合并多次来源，Boss 身上的玩家减益视为全队受益
+ * - targetCount 表示在该时刻实际拥有该效果的队伍人数
+ */
+export function collectActiveEffects(intervals, partyIds, time) {
+  const targetTime = Number(time);
+  if (!Number.isFinite(targetTime)) return [];
+
+  const party = partyIds instanceof Set ? partyIds : new Set(partyIds);
+  const partySize = party.size;
+  const grouped = new Map();
+
+  for (const interval of intervals) {
+    if (targetTime < interval.start - EPS || targetTime > interval.end + EPS) continue;
+    const onParty = party.has(interval.targetId);
+    if (!onParty && interval.meta.friendly) continue;
+
+    const scope = onParty ? 'party' : 'boss';
+    const key = `${interval.statusId}|${scope}`;
+    let group = grouped.get(key);
+    if (!group) {
+      group = {
+        statusId: interval.statusId,
+        scope,
+        meta: interval.meta,
+        sourceIds: new Set(),
+        targetIds: new Set(),
+      };
+      grouped.set(key, group);
+    }
+    group.sourceIds.add(interval.sourceId);
+    group.targetIds.add(interval.targetId);
+  }
+
+  return Array.from(grouped.values())
+    .map((group) => ({
+      statusId: group.statusId,
+      scope: group.scope,
+      meta: group.meta,
+      sourceIds: Array.from(group.sourceIds),
+      targetIds: Array.from(group.targetIds),
+      targetCount:
+        group.scope === 'boss' ? partySize : group.targetIds.size,
+    }))
+    .sort((a, b) => {
+      if (b.targetCount !== a.targetCount) return b.targetCount - a.targetCount;
+      if (a.scope !== b.scope) return a.scope === 'boss' ? -1 : 1;
+      return String(a.meta.alias || a.meta.name).localeCompare(
+        String(b.meta.alias || b.meta.name),
+        'zh-CN'
+      );
+    });
+}
+
+/**
  * 团队减伤覆盖条：只保留
  * - 对敌方目标的玩家减益（目标减）
  * - 同时作用于 2 名以上队员的 Buff
@@ -832,6 +887,7 @@ export function analyzeFight(raw, gameData, options = {}) {
     casts,
     coverageBars,
     coverageTimeline,
+    statusIntervals: intervals,
     stats,
     options: opts,
   };

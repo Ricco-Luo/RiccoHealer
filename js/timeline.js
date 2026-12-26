@@ -1,8 +1,8 @@
 /* =========================================================
    时间轴渲染（纯字符串模板）
    - 机制伤害按钮
-   - 团队减伤覆盖条
-   - 每名玩家的防御技能施法
+   - 团队减伤实际叠层
+   - 每名玩家按技能拆分的覆盖条 / 冷却条
    ========================================================= */
 
 import {
@@ -21,8 +21,8 @@ export const TL_RIGHT_TAIL = 200;
 
 const MECH_TOP = 10;
 const MECH_ROW_H = 28;
-const CAST_TOP = 4;
-const CAST_ROW_H = 38;
+const PLAYER_HEAD_H = 32;
+const SKILL_ROW_H = 34;
 
 function fmtActionSeconds(value) {
   const seconds = Number(value);
@@ -56,6 +56,63 @@ function chooseTickStep(pps) {
     if (step * pps >= 44) return step;
   }
   return 600;
+}
+
+function buildSkillGroups(casts, gameData) {
+  const groups = new Map();
+  for (const cast of casts) {
+    const action = gameData.actionsById.get(cast.abilityId);
+    let group = groups.get(cast.abilityId);
+    if (!group) {
+      group = {
+        actionId: cast.abilityId,
+        action,
+        name: action?.name || cast.name,
+        icon: action?.icon || cast.icon,
+        casts: [],
+        firstTime: cast.time,
+      };
+      groups.set(cast.abilityId, group);
+    }
+    group.casts.push(cast);
+  }
+  return Array.from(groups.values()).sort(
+    (a, b) =>
+      a.firstTime - b.firstTime ||
+      String(a.name).localeCompare(String(b.name), 'zh-CN')
+  );
+}
+
+function skillBarsHtml(skill, pps, duration) {
+  const action = skill.action;
+  const coverage = action?.coverage !== false;
+  const actionDuration = Number(action?.duration) || 0;
+  const cooldown = Number(action?.cooldown) || 0;
+
+  return skill.casts
+    .map((cast) => {
+      const castTime = Math.min(Math.max(0, cast.time), duration);
+      const x = TL_PAD + castTime * pps;
+      const coverageEnd = Math.min(duration, castTime + actionDuration);
+      const cooldownEnd = Math.min(duration, castTime + cooldown);
+      const coverageWidth = Math.max(0, (coverageEnd - castTime) * pps);
+      const cooldownWidth = Math.max(0, (cooldownEnd - castTime) * pps);
+      const parts = [];
+
+      if (coverageWidth > 0) {
+        parts.push(
+          `<div class="sk-cover${coverage ? '' : ' is-support'}" style="left:${x}px;width:${Math.max(2, coverageWidth)}px"></div>`
+        );
+      }
+      if (cooldownWidth > 0) {
+        parts.push(
+          `<div class="sk-cd" style="left:${x}px;width:${Math.max(2, cooldownWidth)}px"></div>`
+        );
+      }
+      parts.push(`<i class="sk-cast" style="left:${x}px"></i>`);
+      return parts.join('');
+    })
+    .join('');
 }
 
 export function renderTimelineHtml(analysis, gameData, options) {
@@ -139,58 +196,57 @@ export function renderTimelineHtml(analysis, gameData, options) {
     })
     .join('');
 
-  /* ---------- 玩家施法轨道 ---------- */
-  const playerLanes = analysis.party.map((player) => {
+  /* ---------- 玩家 / 技能行 ---------- */
+  const labelRows = [];
+  const trackRows = [];
+
+  for (const player of analysis.party) {
     const casts = analysis.casts.filter((cast) => cast.sourceId === player.id);
-    const items = casts.map((cast) => {
-      const action = gameData.actionsById.get(cast.abilityId);
+    const skills = buildSkillGroups(casts, gameData);
+    const headerText = `${player.name} · ${player.jobName} · ${skills.length} 技能 / ${casts.length} 次`;
+
+    labelRows.push(
+      `<div class="tl-label tl-label-player-head ${roleClass(player.role)}" style="height:${PLAYER_HEAD_H}px" title="${escapeHtml(headerText)}">
+        <span class="job-badge ${roleClass(player.role)}">${escapeHtml(player.job)}</span>
+        <span class="lane-text">
+          <span class="lane-title">${escapeHtml(player.name)}</span>
+          <span class="lane-sub">${escapeHtml(player.jobName)} · ${skills.length} 技能 / ${casts.length} 次</span>
+        </span>
+      </div>`
+    );
+
+    trackRows.push(
+      `<div class="tl-lane tl-lane-player-head" style="height:${PLAYER_HEAD_H}px">${
+        casts.length
+          ? ''
+          : '<span class="lane-empty">本场未检测到减伤技能施放</span>'
+      }</div>`
+    );
+
+    for (const skill of skills) {
+      const action = skill.action;
       const coverageText = action?.coverage === false ? '持续' : '覆盖';
       const durationText = fmtActionSeconds(action?.duration);
       const cooldownText = fmtActionSeconds(action?.cooldown);
-      const mainWidth = Math.ceil(textWidth(cast.name, 11, 600) + 45);
-      const metaWidth = Math.ceil(
-        textWidth(`${coverageText} ${durationText}`, 10, 600) +
-          textWidth(`冷却 ${cooldownText}`, 10, 600) +
-          24
+      const subText = `${coverageText} ${durationText} · CD ${cooldownText}`;
+      const title = `${player.name}（${player.jobName}）· ${skill.name} · ${subText}${action?.note ? ` · ${action.note}` : ''}`;
+
+      labelRows.push(
+        `<div class="tl-label tl-label-skill ${roleClass(player.role)}" style="height:${SKILL_ROW_H}px" title="${escapeHtml(title)}">
+          ${gameIcon(skill.icon, skill.name)}
+          <span class="lane-text">
+            <span class="lane-title">${escapeHtml(skill.name)}</span>
+            <span class="lane-sub">${escapeHtml(subText)}</span>
+          </span>
+        </div>`
       );
-      const x = TL_PAD + Math.min(cast.time, duration) * pps;
-      const timingText = `${coverageText} ${durationText} · 冷却 ${cooldownText}`;
-      return {
-        cast,
-        action,
-        coverageText,
-        durationText,
-        cooldownText,
-        x,
-        width: Math.max(mainWidth, metaWidth),
-        title: `${fmtTime(cast.time)} · ${player.name}（${player.jobName}）施放 ${cast.name} · ${timingText}${action?.note ? ` · ${action.note}` : ''}`,
-      };
-    });
-    const rows = items.length ? assignRows(items) : 0;
-    const height = items.length
-      ? Math.max(40, CAST_TOP + rows * CAST_ROW_H + 6)
-      : 36;
 
-    const pills = items
-      .map((item) => {
-        const top = CAST_TOP + item.row * CAST_ROW_H;
-        const supportClass = item.action?.coverage === false ? ' is-support' : '';
-        return `<div class="cast-pill ${roleClass(player.role)}" style="left:${item.x}px;top:${top}px;min-width:${item.width}px" title="${escapeHtml(item.title)}">
-          <span class="cast-main">${gameIcon(item.cast.icon, item.action?.name || item.cast.name)}<span class="cast-name">${escapeHtml(item.cast.name)}</span></span>
-          <span class="cast-meta"><span class="cast-coverage${supportClass}">${escapeHtml(item.coverageText)} ${escapeHtml(item.durationText)}</span><span class="cast-cooldown">冷却 ${escapeHtml(item.cooldownText)}</span></span>
-        </div>`;
-      })
-      .join('');
+      trackRows.push(
+        `<div class="tl-lane tl-lane-skill ${roleClass(player.role)}" data-action-id="${skill.actionId}" data-player-id="${player.id}" style="height:${SKILL_ROW_H}px">${skillBarsHtml(skill, pps, duration)}</div>`
+      );
+    }
+  }
 
-    return {
-      player,
-      height,
-      pills,
-      count: casts.length,
-    };
-  });
-
-  /* ---------- 标签 ---------- */
   const mechLabel = `<div class="tl-label tl-label-mechanic" style="height:${mechHeight}px" title="按技能与来源合并的伤害机制；点击任意机制查看减伤覆盖">
     <span class="lane-icon">${icon('timeline', 16)}</span>
     <span class="lane-text">
@@ -199,34 +255,13 @@ export function renderTimelineHtml(analysis, gameData, options) {
     </span>
   </div>`;
 
-  const coverLabel = `<div class="tl-label tl-label-cover" style="height:${coverHeight}px" title="团队减伤叠层：对 2 名以上队员生效的减伤/护盾，以及 Boss 身上的目标减。">
+  const coverLabel = `<div class="tl-label tl-label-cover" style="height:${coverHeight}px" title="团队减伤实际叠层：对 2 名以上队员生效的 Buff，以及 Boss 身上的目标减。">
     <span class="lane-icon">${icon('shield', 16)}</span>
     <span class="lane-text">
       <span class="lane-title">团队减伤</span>
-      <span class="lane-sub">${coverage.maxCount ? `叠加层数 · 最高 ${coverage.maxCount} 层` : '没有群体减伤覆盖'}</span>
+      <span class="lane-sub">${coverage.maxCount ? `实际生效叠层 · 最高 ${coverage.maxCount} 层` : '没有群体减伤覆盖'}</span>
     </span>
   </div>`;
-
-  const playerLabels = playerLanes
-    .map(
-      (lane) => `<div class="tl-label tl-label-player" style="height:${lane.height}px" title="${escapeHtml(`${lane.player.name} · ${lane.player.jobName}`)}">
-        <span class="job-badge ${roleClass(lane.player.role)}">${escapeHtml(lane.player.job)}</span>
-        <span class="lane-text">
-          <span class="lane-title">${escapeHtml(lane.player.name)}</span>
-          <span class="lane-sub">${escapeHtml(lane.player.jobName)}</span>
-        </span>
-      </div>`
-    )
-    .join('');
-
-  /* ---------- 轨道 ---------- */
-  const playerTracks = playerLanes
-    .map(
-      (lane) => `<div class="tl-lane tl-lane-player" style="height:${lane.height}px">${
-        lane.count ? lane.pills : '<span class="lane-empty">本场未检测到减伤技能施放</span>'
-      }</div>`
-    )
-    .join('');
 
   const selected = Number.isInteger(selectedIndex)
     ? analysis.mechanics[selectedIndex]
@@ -250,7 +285,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
       <div class="tl-labels">
         ${mechLabel}
         ${coverLabel}
-        ${playerLabels}
+        ${labelRows.join('')}
       </div>
       <div class="tl-tracks-view" id="tl-tracks-view">
         <div class="tl-tracks" style="width:${innerWidth}px">
@@ -262,7 +297,8 @@ export function renderTimelineHtml(analysis, gameData, options) {
           <div class="tl-lane tl-lane-cover" style="height:${coverHeight}px">
             ${coverSegments}
           </div>
-          ${playerTracks}
+          ${trackRows.join('')}
+          <div class="tl-hover-line" id="tl-hover-line" hidden></div>
           ${cursor}
         </div>
       </div>

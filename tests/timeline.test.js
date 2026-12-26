@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeFight } from '../js/analyze.js';
+import { analyzeFight, collectActiveEffects } from '../js/analyze.js';
 import { buildDemoRaw } from '../js/demo.js';
 import { renderTimelineHtml } from '../js/timeline.js';
 import { loadFullGameData } from './helpers.js';
 
 const gameData = loadFullGameData();
 
-test('施法卡片同时标注覆盖 / 持续时间和冷却时间', () => {
+test('每个玩家×技能单独一行，并绘制覆盖条、冷却条与施放标记', () => {
   const raw = buildDemoRaw(gameData);
 
-  // 临时加一个辅助技能施法，验证“持续”标签与 support 样式。
+  // 临时加一个辅助技能施法，验证“持续”标签与 support 条样式。
   raw.events.casts.push({
     type: 'cast',
     timestamp: 38000,
@@ -25,16 +25,58 @@ test('施法卡片同时标注覆盖 / 持续时间和冷却时间', () => {
     labelWidth: 224,
   });
 
-  assert.equal((html.match(/class="cast-pill/g) || []).length, analysis.casts.length);
-  assert.match(html, /覆盖 20s/);
-  assert.match(html, /冷却 120s/);
-  assert.match(html, /覆盖 15s/);
-  assert.match(html, /冷却 60s/);
-  assert.match(html, /class="cast-coverage is-support">持续 15s/);
+  const expectedSkillRows = analysis.party.reduce((sum, player) => {
+    const ids = new Set(
+      analysis.casts
+        .filter((cast) => cast.sourceId === player.id)
+        .map((cast) => cast.abilityId)
+    );
+    return sum + ids.size;
+  }, 0);
 
-  // 备注进入悬浮提示，不占用卡片正文
+  assert.equal(
+    (html.match(/class="tl-lane tl-lane-skill/g) || []).length,
+    expectedSkillRows
+  );
+  assert.equal(
+    (html.match(/class="tl-label tl-label-player-head/g) || []).length,
+    analysis.party.length
+  );
+  assert.equal((html.match(/class="sk-cover/g) || []).length, analysis.casts.length);
+  assert.equal((html.match(/class="sk-cd/g) || []).length, analysis.casts.length);
+  assert.equal((html.match(/class="sk-cast/g) || []).length, analysis.casts.length);
+
+  assert.match(html, /覆盖 20s · CD 120s/);
+  assert.match(html, /持续 15s · CD 60s/);
+  assert.match(html, /class="sk-cover is-support"/);
+  assert.match(html, /tl-hover-line/);
+
+  // 备注放在行标题里，不占用行正文。
   assert.match(html, /技能描述为 15 秒；地面效果刷新时实际覆盖可能略长。/);
   assert.match(html, /覆盖 18s/);
+});
+
+test('collectActiveEffects 返回指定时刻的覆盖人数、来源方与效果', () => {
+  const analysis = analyzeFight(buildDemoRaw(gameData), gameData);
+  const partyIds = new Set(analysis.party.map((player) => player.id));
+
+  const at18 = collectActiveEffects(analysis.statusIntervals, partyIds, 18);
+  assert.equal(at18.length, 3);
+  const byName = new Map(at18.map((effect) => [effect.meta.name, effect]));
+  assert.equal(byName.get('节制').targetCount, 8);
+  assert.equal(byName.get('野战治疗阵').targetCount, 8);
+  assert.equal(byName.get('雪仇').scope, 'boss');
+  assert.equal(byName.get('雪仇').targetCount, 8);
+
+  const at46 = collectActiveEffects(analysis.statusIntervals, partyIds, 46);
+  assert.ok(at46.length >= 5);
+  assert.ok(at46.some((effect) => effect.targetCount === 1));
+  assert.ok(at46.some((effect) => effect.scope === 'boss'));
+
+  assert.equal(
+    collectActiveEffects(analysis.statusIntervals, partyIds, 140).length,
+    0
+  );
 });
 
 test('演示战报中武装戍卫的演示时长与动作表一致', () => {
