@@ -2,6 +2,9 @@
 
 基于 FF Logs 的 FF14 **减伤时间轴与减伤覆盖复盘工具**。纯静态、零依赖，直接托管在 GitHub Pages 即可访问。
 
+**在线体验：** [ricco-luo.github.io/RiccoHealer](https://ricco-luo.github.io/RiccoHealer/)  
+打开后点击「先看演示战报」即可，无需 API 凭证。
+
 ![RiccoHealer 演示战报](docs/preview.png)
 
 > 截图来自内置演示战报（虚构数据）。
