@@ -18,7 +18,8 @@
 - 时间轴包含三个信息层：
   - **机制伤害**：时间点 + 伤害技能；
   - **团队减伤**：对 2 名以上队员生效的 Buff 与 Boss 目标减的叠加层数；
-  - **玩家施法**：每名玩家一条轨道，展示防御 / 护盾技能的施放时机。
+  - **玩家施法**：每名玩家一条轨道，展示防御 / 护盾技能的施放时机，卡片同时标注**覆盖 / 持续时间**与**冷却时间**；辅助类技能标记为「持续」。
+- **日间主题**：暖白底色、金色与青绿点缀；桌面端和移动端均可阅读。
 - 事件表支持「全部 / 有缺口 / 无覆盖」筛选和机制名称搜索。
 - 内置一场 7 分钟的演示战报，无需 FF Logs 凭证即可体验。
 - API 凭证只保存在当前浏览器的 `localStorage` 中；战报请求直接从浏览器发往 FF Logs API，本项目没有后端服务。
@@ -79,10 +80,13 @@ https://www.fflogs.com/reports/<reportCode>?fight=1
 5. **实际减伤率** =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收；原始伤害优先取 `unmitigatedAmount`，缺失时按 `amount + absorbed` 与 `multiplier` 推算。
 6. **覆盖 X / Y** 表示机制命中的 Y 个玩家中，有多少人至少被一层有效减伤或护盾覆盖。
 
+施法卡片上的**覆盖 / 持续时间**来自当前 100 级动作表，实际是否生效仍以 Buff / Debuff 事件为准；部分技能存在刷新、引导、条件护盾或特殊冷却，悬浮提示会列出备注。
+
 ## 已知限制
 
 - 这是第一版复盘工具，不是规划器：还没有治疗时间轴、HP 曲线、拖拽编辑、自动排轴、导出 / 分享链接等功能。
 - 玩家轨道展示的是一份**精选防御 / 护盾技能表**（当前 80 个动作），不是所有技能；治疗技能和多数常规输出技能不会显示。
+- 卡片秒数是当前 100 级的基础效果时长与冷却时间；GCD 护盾显示基础复唱时间，部分派生技能的冷却按组合等效值标注，具体以悬浮备注和实际战斗为准。
 - 护盾按「Buff 是否在生效」计入覆盖，没有逐盾归属剩余盾量；同一个玩家身上多个盾也不会按吸收量拆分。
 - 部分防御机制（如格挡、招架、免死）没有完整建模；无敌类状态使用状态数据中的 0 倍率参与覆盖。
 - 没有读取 `CombatantInfo`，开战前 30 秒以前施加且仍在持续的状态可能缺失。
@@ -96,7 +100,7 @@ https://www.fflogs.com/reports/<reportCode>?fight=1
 
 ```powershell
 npm run dev    # 本地静态服务器，默认 http://127.0.0.1:5173/
-npm test       # Node 内置测试运行器，覆盖 URL 解析、OAuth/分页、分析引擎与演示数据
+npm test       # Node 内置测试运行器，覆盖 URL 解析、OAuth/分页、分析引擎、动作时间与时间轴渲染
 ```
 
 也可以直接使用 Python 的静态服务器；改完后刷新即可，没有构建步骤。
@@ -130,7 +134,7 @@ js/
   utils.js                 格式化、图标、文本宽度等工具
 data/
   jobs.json                22 个战斗职业
-  actions.json             防御 / 护盾技能表
+  actions.json             防御 / 护盾技能表（含持续时间、冷却与覆盖标记）
   statuses.json            减伤 / 护盾状态及其倍率
   action-names.json        4.5 万条技能中文名（用于翻译 Boss 机制）
 tests/                     Node 单元测试
@@ -141,9 +145,9 @@ docs/                      README 截图与数据说明
 ## 数据来源与致谢
 
 - **FF Logs API**：战报、事件与伤害数据。
-- **InfSein/ffxiv-datamining-mixed**：国服 `Action.csv`、`Status.csv`、`ClassJob.csv`（技能 / 状态名称、图标 ID、职业信息）。
+- **InfSein/ffxiv-datamining-mixed**：国服 `Action.csv`、`ActionTransient.csv`、`Status.csv`、`ClassJob.csv`、`Trait.csv`、`TraitTransient.csv`（技能 / 状态名称、图标 ID、职业信息、效果时长与特性冷却调整）。
 - **[ff14-overlay-vue](https://github.com/Souma-Sumire/ff14-overlay-vue)**：`keigenn.ts` 状态减伤倍率与友方标记（MIT），详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-- **[KawashiroNitori/healerbook](https://github.com/KawashiroNitori/healerbook)**（AGPL-3.0）：减伤建模思路、技能表组织方式的参考；未复制其源码。
+- **[KawashiroNitori/healerbook](https://github.com/KawashiroNitori/healerbook)**（AGPL-3.0）：减伤建模思路、技能表组织方式、等级覆盖与冷却 / 持续时间语义的参考；未复制其源码。
 - **[SithF/xivtoolssf](https://github.com/SithF/xivtoolssf)**：时间轴交互与 FF Logs 工作流的参考；未复制其源码。
 - 游戏图标在运行时从 XIVAPI CDN 获取；CDN 不可用时回退为文字图标。
 

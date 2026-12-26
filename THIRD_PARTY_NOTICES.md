@@ -8,10 +8,11 @@ RiccoHealer 是非官方粉丝工具，与 Square Enix、FF Logs、XIVAPI 均无
 
 - `data/actions.json`、`data/jobs.json`、`data/action-names.json`
 - `data/statuses.json` 中的中文名称与图标 ID
+- `data/actions.json` 中的持续时间、冷却时间与覆盖标记；少量派生 / 组合技能的等效冷却口径参考 healerbook，详见 `docs/DATA.md`
 
 来源：
 
-- **InfSein/ffxiv-datamining-mixed**（`chs/Action.csv`、`chs/Status.csv`、`chs/ClassJob.csv`）
+- **InfSein/ffxiv-datamining-mixed**（`chs/Action.csv`、`chs/ActionTransient.csv`、`chs/Status.csv`、`chs/ClassJob.csv`、`chs/Trait.csv`、`chs/TraitTransient.csv`）
   - 参考版本提交：`920f9debf60fc3370824080f331b993d4b05584d`
   - 仓库：https://github.com/InfSein/ffxiv-datamining-mixed
 - **XIVAPI / 游戏图标 CDN**：图标在运行时从 `https://xivapi-v2.xivcdn.com/` 获取，本项目不重新分发图标文件。
@@ -61,7 +62,7 @@ SOFTWARE.
 - **KawashiroNitori/healerbook**
   - 参考版本提交：`4ec53a774a1a5c67d4aeb776a823e7312dc15bfd`
   - 许可证：AGPL-3.0
-  - 借鉴内容：百分比减伤乘算、盾值后减、减伤状态与技能表的建模思路；防御技能候选集合的筛选参考。
+  - 借鉴内容：百分比减伤乘算、盾值后减、减伤状态与技能表的建模思路；防御技能候选集合的筛选参考；动作时长 / 冷却语义、等级覆盖与部分派生技能的等效冷却口径。
   - 仓库：https://github.com/KawashiroNitori/healerbook
 
 - **SithF/xivtoolssf**

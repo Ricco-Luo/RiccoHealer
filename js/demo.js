@@ -50,7 +50,7 @@ const SKILLS = {
   benison: { actionId: 7432, statusId: 1218, duration: 15 }, // 神祝祷
   veil: { actionId: 3540, statusId: 1362, duration: 30 }, // 圣光幕帘
   pctShield: { actionId: 34686, statusId: 3687, duration: 10 }, // 油性坦培拉涂层
-  passage: { actionId: 7385, statusId: 1176, duration: 5 }, // 武装戍卫（武装）
+  passage: { actionId: 7385, statusId: 1176, duration: 18 }, // 武装戍卫（武装）；需要持续引导
   rampart: { actionId: 7531, statusId: 1191, duration: 20 }, // 铁壁
   sheltron: { actionId: 25746, statusId: 2674, duration: 8 }, // 圣盾阵
   reprisal: { actionId: 7535, statusId: 1193, duration: 15 }, // 雪仇

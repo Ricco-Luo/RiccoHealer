@@ -21,8 +21,14 @@ export const TL_RIGHT_TAIL = 200;
 
 const MECH_TOP = 10;
 const MECH_ROW_H = 28;
-const CAST_TOP = 6;
-const CAST_ROW_H = 28;
+const CAST_TOP = 4;
+const CAST_ROW_H = 38;
+
+function fmtActionSeconds(value) {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds)) return '—';
+  return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}s`;
+}
 
 function assignRows(items, gap = 2) {
   const rowEnds = [];
@@ -137,13 +143,27 @@ export function renderTimelineHtml(analysis, gameData, options) {
   const playerLanes = analysis.party.map((player) => {
     const casts = analysis.casts.filter((cast) => cast.sourceId === player.id);
     const items = casts.map((cast) => {
-      const width = Math.ceil(textWidth(cast.name, 11.5, 600) + 45);
+      const action = gameData.actionsById.get(cast.abilityId);
+      const coverageText = action?.coverage === false ? '持续' : '覆盖';
+      const durationText = fmtActionSeconds(action?.duration);
+      const cooldownText = fmtActionSeconds(action?.cooldown);
+      const mainWidth = Math.ceil(textWidth(cast.name, 11, 600) + 45);
+      const metaWidth = Math.ceil(
+        textWidth(`${coverageText} ${durationText}`, 10, 600) +
+          textWidth(`冷却 ${cooldownText}`, 10, 600) +
+          24
+      );
       const x = TL_PAD + Math.min(cast.time, duration) * pps;
+      const timingText = `${coverageText} ${durationText} · 冷却 ${cooldownText}`;
       return {
         cast,
+        action,
+        coverageText,
+        durationText,
+        cooldownText,
         x,
-        width,
-        title: `${fmtTime(cast.time)} · ${player.name}（${player.jobName}）施放 ${cast.name}`,
+        width: Math.max(mainWidth, metaWidth),
+        title: `${fmtTime(cast.time)} · ${player.name}（${player.jobName}）施放 ${cast.name} · ${timingText}${action?.note ? ` · ${action.note}` : ''}`,
       };
     });
     const rows = items.length ? assignRows(items) : 0;
@@ -154,8 +174,11 @@ export function renderTimelineHtml(analysis, gameData, options) {
     const pills = items
       .map((item) => {
         const top = CAST_TOP + item.row * CAST_ROW_H;
-        const action = gameData.actionsById.get(item.cast.abilityId);
-        return `<div class="cast-pill ${roleClass(player.role)}" style="left:${item.x}px;top:${top}px;min-width:${item.width}px" title="${escapeHtml(item.title)}">${gameIcon(item.cast.icon, action?.name || item.cast.name)}<span>${escapeHtml(item.cast.name)}</span></div>`;
+        const supportClass = item.action?.coverage === false ? ' is-support' : '';
+        return `<div class="cast-pill ${roleClass(player.role)}" style="left:${item.x}px;top:${top}px;min-width:${item.width}px" title="${escapeHtml(item.title)}">
+          <span class="cast-main">${gameIcon(item.cast.icon, item.action?.name || item.cast.name)}<span class="cast-name">${escapeHtml(item.cast.name)}</span></span>
+          <span class="cast-meta"><span class="cast-coverage${supportClass}">${escapeHtml(item.coverageText)} ${escapeHtml(item.durationText)}</span><span class="cast-cooldown">冷却 ${escapeHtml(item.cooldownText)}</span></span>
+        </div>`;
       })
       .join('');
 

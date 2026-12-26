@@ -325,7 +325,7 @@ function topbarHtml() {
 function footerHtml() {
   return `<footer class="site-footer">
     <div class="footer-inner">
-      <p>RiccoHealer v0.1 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
+      <p>RiccoHealer v0.2 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
       <p class="footer-links">
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener noreferrer">使用说明</a>
@@ -775,7 +775,7 @@ function renderReview() {
           </div>
           <div id="timeline-mount" class="timeline-mount"></div>
           <div class="timeline-foot">
-            <span class="foot-hint">${icon('info', 14)} 点击时间轴上的机制查看覆盖；横向滚动或使用滑块缩放</span>
+            <span class="foot-hint">${icon('info', 14)} 点击机制查看覆盖；悬停施法卡片查看覆盖 / 持续时间、冷却与备注</span>
             <span class="tl-legend" aria-hidden="true">
               <span><i class="lg lg-mech"></i>机制伤害</span>
               <span><i class="lg lg-cover"></i>团队减伤</span>
