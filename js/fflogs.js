@@ -8,7 +8,14 @@ const PAGE_LIMIT = 10000;
 
 export const EVENT_DATA_TYPES = [
   { key: 'damage', dataType: 'DamageTaken', label: '伤害事件', preRollMs: 0 },
-  { key: 'casts', dataType: 'Casts', label: '施法事件', preRollMs: 0 },
+  { key: 'casts', dataType: 'Casts', label: '我方施法', preRollMs: 0 },
+  {
+    key: 'enemyCasts',
+    dataType: 'Casts',
+    label: '敌方读条',
+    preRollMs: 0,
+    hostilityType: 'Enemies',
+  },
   { key: 'buffs', dataType: 'Buffs', label: '增益状态', preRollMs: 30000 },
   { key: 'debuffs', dataType: 'Debuffs', label: '减益状态', preRollMs: 30000 },
 ];
@@ -309,7 +316,12 @@ export class FFLogsClient {
     };
   }
 
-  async fetchAllEvents(reportCode, fight, dataType, { preRollMs = 0, onProgress } = {}) {
+  async fetchAllEvents(
+    reportCode,
+    fight,
+    dataType,
+    { preRollMs = 0, hostilityType = 'Friendlies', onProgress } = {}
+  ) {
     const query = `
       query Events(
         $code: String!
@@ -348,7 +360,7 @@ export class FFLogsClient {
         startTime: currentStart,
         endTime: end,
         dataType,
-        hostilityType: 'Friendlies',
+        hostilityType,
         limit: PAGE_LIMIT,
       });
       const block = data?.reportData?.report?.events;
@@ -372,6 +384,7 @@ export class FFLogsClient {
     const results = {
       damage: [],
       casts: [],
+      enemyCasts: [],
       buffs: [],
       debuffs: [],
     };
@@ -380,6 +393,7 @@ export class FFLogsClient {
     const tasks = EVENT_DATA_TYPES.map((spec) => async () => {
       const events = await this.fetchAllEvents(report.code, fight, spec.dataType, {
         preRollMs: spec.preRollMs,
+        hostilityType: spec.hostilityType || 'Friendlies',
         onProgress: (progress) => {
           onProgress?.({
             key: spec.key,

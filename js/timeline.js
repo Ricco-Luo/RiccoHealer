@@ -1,8 +1,9 @@
 /* =========================================================
    时间轴渲染（纯字符串模板）
+   - Boss 读条开始 → 结束 / 生效点
    - 机制伤害按钮
    - 团队减伤实际叠层
-   - 每名玩家按技能拆分的覆盖条 / 冷却条
+   - 每名玩家按技能拆分的覆盖 / 冷却叠放条与施放图标
    ========================================================= */
 
 import {
@@ -19,10 +20,12 @@ import {
 export const TL_PAD = 16;
 export const TL_RIGHT_TAIL = 200;
 
+const BOSS_CAST_TOP = 8;
+const BOSS_CAST_ROW_H = 30;
 const MECH_TOP = 10;
 const MECH_ROW_H = 28;
 const PLAYER_HEAD_H = 32;
-const SKILL_ROW_H = 34;
+const SKILL_ROW_H = 36;
 
 function fmtActionSeconds(value) {
   const seconds = Number(value);
@@ -99,17 +102,20 @@ function skillBarsHtml(skill, pps, duration) {
       const cooldownWidth = Math.max(0, (cooldownEnd - castTime) * pps);
       const parts = [];
 
-      if (coverageWidth > 0) {
-        parts.push(
-          `<div class="sk-cover${coverage ? '' : ' is-support'}" style="left:${x}px;width:${Math.max(2, coverageWidth)}px"></div>`
-        );
-      }
+      // 冷却作为底条，覆盖叠在其上：同一行即可同时看到两个终点。
       if (cooldownWidth > 0) {
         parts.push(
           `<div class="sk-cd" style="left:${x}px;width:${Math.max(2, cooldownWidth)}px"></div>`
         );
       }
-      parts.push(`<i class="sk-cast" style="left:${x}px"></i>`);
+      if (coverageWidth > 0) {
+        parts.push(
+          `<div class="sk-cover${coverage ? '' : ' is-support'}" style="left:${x}px;width:${Math.max(2, coverageWidth)}px"></div>`
+        );
+      }
+      parts.push(
+        `<span class="sk-icon" style="left:${x}px">${gameIcon(skill.icon, skill.name)}</span>`
+      );
       return parts.join('');
     })
     .join('');
@@ -195,6 +201,60 @@ export function renderTimelineHtml(analysis, gameData, options) {
       return `<div class="cov-seg" style="left:${x}px;width:${width}px;height:${height}px" title="${escapeHtml(title)}"></div>`;
     })
     .join('');
+
+  /* ---------- Boss 读条：开始 → 结束 / 生效点 ---------- */
+  const bossCasts = analysis.bossCasts || [];
+  const bossCastItems = bossCasts.map((cast) => {
+    const name = cast.name || '未知技能';
+    const startLabel = fmtTime(cast.start);
+    const endLabel = fmtTime(cast.end);
+    const x = TL_PAD + Math.min(cast.start, duration) * pps;
+    const barWidth = Math.max(2, (cast.end - cast.start) * pps);
+    const labelWidth = Math.ceil(
+      textWidth(name, 11, 600) +
+        textWidth(`读条开始 ${startLabel} → 生效 ${endLabel}`, 10.5, 600) +
+        34
+    );
+    return {
+      cast,
+      name,
+      startLabel,
+      endLabel,
+      x,
+      barWidth,
+      labelWidth,
+      width: Math.max(labelWidth, barWidth),
+    };
+  });
+  const bossCastRows = assignRows(bossCastItems);
+  const bossCastHeight = bossCastItems.length
+    ? Math.max(46, BOSS_CAST_TOP + bossCastRows * BOSS_CAST_ROW_H + 8)
+    : 0;
+  const bossCastLabel = bossCastItems.length
+    ? `<div class="tl-label tl-label-boss-cast" style="height:${bossCastHeight}px" title="Boss 读条按 begincast → cast 配对；结束点即技能生效点。">
+        <span class="lane-icon">${icon('clock', 16)}</span>
+        <span class="lane-text">
+          <span class="lane-title">Boss 读条</span>
+          <span class="lane-sub">${bossCasts.length} 个读条 · 起止点</span>
+        </span>
+      </div>`
+    : '';
+  const bossCastLane = bossCastItems.length
+    ? `<div class="tl-lane tl-lane-boss-cast" style="height:${bossCastHeight}px">
+        ${bossCastItems
+          .map((item) => {
+            const top = BOSS_CAST_TOP + item.row * BOSS_CAST_ROW_H;
+            return `<div class="boss-cast-item" style="left:${item.x}px;top:${top}px;width:${item.width}px">
+              <div class="boss-cast-label">
+                <span class="boss-cast-name">${escapeHtml(item.name)}</span>
+                <span class="boss-cast-time">读条开始 ${item.startLabel} → 生效 ${item.endLabel}</span>
+              </div>
+              <div class="boss-cast-bar" style="width:${item.barWidth}px"></div>
+            </div>`;
+          })
+          .join('')}
+      </div>`
+    : '';
 
   /* ---------- 玩家 / 技能行 ---------- */
   const labelRows = [];
@@ -283,6 +343,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
     </div>
     <div class="tl-main">
       <div class="tl-labels">
+        ${bossCastLabel}
         ${mechLabel}
         ${coverLabel}
         ${labelRows.join('')}
@@ -290,6 +351,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
       <div class="tl-tracks-view" id="tl-tracks-view">
         <div class="tl-tracks" style="width:${innerWidth}px">
           <div class="tl-grid" aria-hidden="true">${gridHtml}</div>
+          ${bossCastLane}
           <div class="tl-lane tl-lane-mechanic" style="height:${mechHeight}px">
             ${mechLines}
             ${mechButtons}

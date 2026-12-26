@@ -61,6 +61,22 @@ const SKILLS = {
   damnation: { actionId: 36923, statusId: 3832, duration: 15 }, // 戮罪
 };
 
+// Boss 读条（时间为秒）：读条开始 → 读条结束 / 伤害生效点
+const BOSS_CASTS = [
+  { id: 900001, start: 14, end: 18 },
+  { id: 900002, start: 45, end: 48 },
+  { id: 900003, start: 76, end: 82 },
+  { id: 900004, start: 103.6, end: 110 },
+  { id: 900005, start: 137, end: 140 },
+  { id: 900006, start: 171, end: 175 },
+  { id: 900007, start: 198, end: 205 },
+  { id: 900008, start: 232, end: 240 },
+  { id: 900009, start: 265, end: 270 },
+  { id: 900010, start: 292, end: 300 },
+  { id: 900011, start: 342, end: 350 },
+  { id: 900012, start: 377, end: 385 },
+];
+
 // 伤害机制（时间为秒）
 const MECHANICS = [
   { id: 900001, name: '开场冲击', type: 1024, time: 18, targets: ALL, raw: 52000 },
@@ -98,6 +114,7 @@ const MECHANICS = [
  */
 export function buildDemoRaw(gameData) {
   const casts = [];
+  const enemyCasts = [];
   const buffs = [];
   const debuffs = [];
 
@@ -166,6 +183,24 @@ export function buildDemoRaw(gameData) {
       abilityGameID,
     });
   };
+
+  for (const cast of BOSS_CASTS) {
+    enemyCasts.push({
+      type: 'begincast',
+      timestamp: Math.round(cast.start * 1000),
+      sourceID: BOSS_ID,
+      targetID: 0,
+      abilityGameID: cast.id,
+      duration: Math.round((cast.end - cast.start) * 1000),
+    });
+    enemyCasts.push({
+      type: 'cast',
+      timestamp: Math.round(cast.end * 1000),
+      sourceID: BOSS_ID,
+      targetID: 0,
+      abilityGameID: cast.id,
+    });
+  }
 
   /* ---------- 白魔法师 Yuki ---------- */
   addBuff('temperance', YUKI, 8, ALL);
@@ -280,6 +315,7 @@ export function buildDemoRaw(gameData) {
     abilities,
     events: {
       casts,
+      enemyCasts,
       buffs,
       debuffs,
       damage: [],
@@ -341,6 +377,7 @@ export function buildDemoRaw(gameData) {
 
   raw.events.damage = damage;
   raw.events.casts = casts;
+  raw.events.enemyCasts = enemyCasts;
   raw.events.buffs = buffs;
   raw.events.debuffs = debuffs;
 

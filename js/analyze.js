@@ -310,6 +310,75 @@ function abilityNameFor(abilityId, abilityMap, actionNames) {
   return `未知技能 #${abilityId}`;
 }
 
+/**
+ * 从敌方 Casts 事件中配出 Boss 读条窗口。
+ * begincast 是读条开始，cast 是读条结束 / 技能生效点；只有成对的读条类技能才会进入轨道。
+ */
+function buildBossCasts(raw, partyIds, duration, abilityMap, actionNames) {
+  const source = Array.isArray(raw.events?.enemyCasts)
+    ? raw.events.enemyCasts
+    : raw.events?.casts || [];
+  const events = [...source].sort(
+    (a, b) => (Number(a.timestamp) || 0) - (Number(b.timestamp) || 0)
+  );
+  const fightStartMs = Number(raw.fight?.startTime) || 0;
+  const pending = new Map();
+  const bossCasts = [];
+
+  for (const event of events) {
+    if (event.type !== 'begincast' && event.type !== 'cast') continue;
+    const abilityId = Number(event.abilityGameID);
+    if (!abilityId) continue;
+    const sourceId = event.sourceID != null ? Number(event.sourceID) : null;
+    if (sourceId == null || partyIds.has(sourceId)) continue;
+    const key = `${sourceId}:${abilityId}`;
+
+    if (event.type === 'begincast') {
+      pending.set(key, {
+        timestampMs: Number(event.timestamp) || 0,
+        durationMs: Number(event.duration) || 0,
+      });
+      continue;
+    }
+
+    const begin = pending.get(key);
+    if (!begin) continue; // 只有 cast、没有读条开始 → 瞬发技能
+    pending.delete(key);
+    const endMs = Number(event.timestamp) || 0;
+    if (endMs < begin.timestampMs) continue;
+    // 被中断的读条可能一直悬挂，避免把之后同技能的瞬发 cast 误配给它。
+    if (
+      begin.durationMs > 0 &&
+      endMs - begin.timestampMs > begin.durationMs * 1.5 + 1000
+    ) {
+      continue;
+    }
+
+    const start = roundMsToSeconds((begin.timestampMs - fightStartMs) / 1000);
+    const end = roundMsToSeconds((endMs - fightStartMs) / 1000);
+    if (end <= 0) continue;
+    const clippedStart = Math.max(0, start);
+    const clippedEnd = Math.min(duration, end);
+    if (clippedEnd <= clippedStart) continue;
+
+    bossCasts.push({
+      start: clippedStart,
+      end: clippedEnd,
+      sourceId,
+      abilityId,
+      name: abilityNameFor(abilityId, abilityMap, actionNames),
+    });
+  }
+
+  bossCasts.sort(
+    (a, b) =>
+      a.start - b.start ||
+      a.end - b.end ||
+      String(a.name).localeCompare(String(b.name), 'zh-CN')
+  );
+  return bossCasts;
+}
+
 function normalizeDamageEvents(raw, partyIds, abilityMap, actionNames, options) {
   const fightStartMs = Number(raw.fight?.startTime) || 0;
   const result = [];
@@ -876,6 +945,15 @@ export function analyzeFight(raw, gameData, options = {}) {
   }
   casts.sort((a, b) => a.time - b.time);
 
+  // Boss 读条（需要独立抓取 Enemies 阵营的 Casts 事件）
+  const bossCasts = buildBossCasts(
+    raw,
+    partyIds,
+    meta.duration,
+    abilityMap,
+    gameData.actionNames
+  );
+
   const coverageBars = buildCoverageBars(intervals, partyIds, meta.duration);
   const coverageTimeline = buildCoverageTimeline(coverageBars);
   const stats = buildStats(mechanics);
@@ -885,6 +963,7 @@ export function analyzeFight(raw, gameData, options = {}) {
     party,
     mechanics,
     casts,
+    bossCasts,
     coverageBars,
     coverageTimeline,
     statusIntervals: intervals,

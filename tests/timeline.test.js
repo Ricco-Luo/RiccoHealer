@@ -7,7 +7,7 @@ import { loadFullGameData } from './helpers.js';
 
 const gameData = loadFullGameData();
 
-test('每个玩家×技能单独一行，并绘制覆盖条、冷却条与施放标记', () => {
+test('每个玩家×技能单独一行，并绘制叠放覆盖/冷却条、施放图标与 Boss 读条', () => {
   const raw = buildDemoRaw(gameData);
 
   // 临时加一个辅助技能施法，验证“持续”标签与 support 条样式。
@@ -44,7 +44,17 @@ test('每个玩家×技能单独一行，并绘制覆盖条、冷却条与施放
   );
   assert.equal((html.match(/class="sk-cover/g) || []).length, analysis.casts.length);
   assert.equal((html.match(/class="sk-cd/g) || []).length, analysis.casts.length);
-  assert.equal((html.match(/class="sk-cast/g) || []).length, analysis.casts.length);
+  assert.equal((html.match(/class="sk-icon/g) || []).length, analysis.casts.length);
+  assert.equal((html.match(/class="sk-cast/g) || []).length, 0);
+
+  // Boss 读条轨道：输出每个读条的起止点，且和读条配对数量一致。
+  assert.equal(
+    (html.match(/class="boss-cast-item/g) || []).length,
+    analysis.bossCasts.length
+  );
+  assert.match(html, /class="tl-label tl-label-boss-cast"/);
+  assert.match(html, /class="tl-lane tl-lane-boss-cast"/);
+  assert.match(html, /读条开始 0:14 → 生效 0:18/);
 
   assert.match(html, /覆盖 20s · CD 120s/);
   assert.match(html, /持续 15s · CD 60s/);

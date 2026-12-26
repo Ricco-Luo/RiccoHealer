@@ -1,6 +1,6 @@
 {
   "name": "riccohealer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "基于 FF Logs 的 FF14 减伤时间轴与覆盖复盘工具",

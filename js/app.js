@@ -331,7 +331,7 @@ function topbarHtml() {
 function footerHtml() {
   return `<footer class="site-footer">
     <div class="footer-inner">
-      <p>RiccoHealer v0.3 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
+      <p>RiccoHealer v0.4 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
       <p class="footer-links">
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener noreferrer">使用说明</a>
@@ -352,9 +352,9 @@ function renderLanding() {
         <div class="hero-copy">
           <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>FFXIV · FF LOGS REVIEW</p>
           <h1>把一场战报，<br>读成清晰的<span class="text-gradient">减伤时间轴</span>。</h1>
-          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 机制、团队减伤覆盖与每位玩家的技能轨道；悬停时间轴查看实时覆盖人数与效果，快速找到漏减伤的那一下。</p>
+          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 读条与伤害机制、团队减伤覆盖与每位玩家的技能轨道；悬停时间轴查看实时覆盖人数与效果，快速找到漏减伤的那一下。</p>
           <ul class="hero-points">
-            <li>${icon('timeline', 17)}<span>机制、技能覆盖与冷却同屏</span></li>
+            <li>${icon('timeline', 17)}<span>Boss 读条、机制与技能覆盖同屏</span></li>
             <li>${icon('shield', 17)}<span>每次机制自动判断减伤覆盖</span></li>
             <li>${icon('users', 17)}<span>按玩家复盘，定位漏减伤的人</span></li>
           </ul>
@@ -401,7 +401,7 @@ function renderLanding() {
         <article class="feature-card card">
           <div class="feature-icon feature-icon-gold">${icon('timeline', 21)}</div>
           <h3>机制时间轴</h3>
-          <p>Boss 的伤害机制按真实时间铺开，缩放浏览全程；点击任意机制，立即查看它当时的减伤安排。</p>
+          <p>Boss 的读条与伤害机制按真实时间铺开，缩放浏览全程；点击任意机制，立即查看它当时的减伤安排。</p>
         </article>
         <article class="feature-card card">
           <div class="feature-icon feature-icon-teal">${icon('shield', 21)}</div>
@@ -411,7 +411,7 @@ function renderLanding() {
         <article class="feature-card card">
           <div class="feature-icon feature-icon-rose">${icon('users', 21)}</div>
           <h3>逐人复盘</h3>
-          <p>每位玩家的每个技能各占一行，覆盖条与冷却条一眼看清；悬停时间轴还能看到实时覆盖人数与效果。</p>
+          <p>每位玩家的每个技能各占一行，图标标出每次施放，覆盖叠在冷却底条上；悬停时间轴还能看到实时覆盖人数与效果。</p>
         </article>
       </section>
     </main>
@@ -784,12 +784,12 @@ function renderReview() {
           <div class="timeline-foot">
             <span class="foot-hint foot-hint-hover">${icon('info', 14)} 悬停时间轴查看该时刻生效的减伤、覆盖人数与效果；点击机制查看详情</span>
             <span class="foot-hint foot-hint-touch">${icon('info', 14)} 每个技能一行；点按机制查看该时点覆盖与效果</span>
-            <span class="tl-legend" aria-hidden="true" title="技能行条形按技能数据的基础时长绘制：青绿 = 覆盖，琥珀 = 持续 / 辅助，蓝色 = 冷却；顶部团队减伤与悬浮读数按实际 Buff / Debuff 事件计算。">
+            <span class="tl-legend" aria-hidden="true" title="Boss 读条按 begincast → cast 配对；技能行图标标出施放时点，技能数据的基础时长绘制覆盖内条与冷却底条（青绿 / 琥珀 = 覆盖 / 持续，蓝色 = 冷却）；顶部团队减伤与悬浮读数按实际 Buff / Debuff 事件计算。">
               <span><i class="lg lg-mech"></i>机制伤害</span>
               <span><i class="lg lg-cover"></i>实际团队减伤</span>
               <span><i class="lg lg-skill-cover"></i>技能覆盖</span>
               <span><i class="lg lg-skill-cd"></i>技能冷却</span>
-              <span><i class="lg lg-cast"></i>施放</span>
+              <span><i class="lg lg-cast"></i>施放图标</span>
             </span>
           </div>
         </section>
@@ -1138,6 +1138,7 @@ function detailOverviewHtml(analysis) {
       <h3>如何看覆盖</h3>
       <ul>
         <li>覆盖按机制<strong>首个伤害时点</strong>判定，只看当时真正生效的减伤与护盾。</li>
+        <li>Boss 读条轨道显示读条类技能的开始与生效时间；技能行里的图标标出每次施放，覆盖内条叠在冷却底条上。</li>
         <li>悬停时间轴任意位置可查看该时刻实际生效的减伤与覆盖人数；技能行条形按技能数据绘制覆盖 / 持续与冷却时间。</li>
         <li>Boss 身上的玩家减益（如雪仇、牵制、昏乱）会算作全体覆盖。</li>
         <li>实际减伤率 =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收。</li>

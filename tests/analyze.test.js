@@ -349,6 +349,30 @@ test('同技能伤害按 0.9s 窗口聚合，可用 windowMs 调整', () => {
   assert.equal(split.mechanics.length, 3);
 });
 
+test('Boss 读条：成对 begincast/cast 生成起止点，忽略瞬发、中断与过期读条', () => {
+  const raw = makeRaw();
+  raw.events.enemyCasts = [
+    { type: 'begincast', timestamp: 14000, sourceID: 99, abilityGameID: 900001, duration: 4000 },
+    { type: 'cast', timestamp: 18000, sourceID: 99, abilityGameID: 900001 },
+    // 只有 cast、没有读条开始：瞬发技能
+    { type: 'cast', timestamp: 20000, sourceID: 99, abilityGameID: 900002 },
+    // 中断的读条 + 之后同技能的瞬发 cast：不能误配
+    { type: 'begincast', timestamp: 25000, sourceID: 99, abilityGameID: 900002, duration: 3000 },
+    { type: 'begincast', timestamp: 31000, sourceID: 99, abilityGameID: 900002, duration: 1000 },
+    { type: 'cast', timestamp: 40000, sourceID: 99, abilityGameID: 900002 },
+    // 玩家源的 begincast/cast 不属于 Boss 读条
+    { type: 'begincast', timestamp: 5000, sourceID: 1, abilityGameID: 900001, duration: 3000 },
+    { type: 'cast', timestamp: 8000, sourceID: 1, abilityGameID: 900001 },
+  ];
+
+  const analysis = analyzeFight(raw, gameData);
+  assert.equal(analysis.bossCasts.length, 1);
+  assert.equal(analysis.bossCasts[0].name, '模拟AOE');
+  assert.equal(analysis.bossCasts[0].start, 14);
+  assert.equal(analysis.bossCasts[0].end, 18);
+  assert.equal(analysis.bossCasts[0].sourceId, 99);
+});
+
 test('内置演示战报的关键结果稳定', () => {
   const raw = buildDemoRaw(gameData);
   const analysis = analyzeFight(raw, gameData);
@@ -366,6 +390,9 @@ test('内置演示战报的关键结果稳定', () => {
   assert.equal(analysis.mechanics[5].coveredTargets, 1);
 
   assert.ok(analysis.casts.length >= 50);
+  assert.equal(analysis.bossCasts.length, 12);
+  assert.equal(analysis.bossCasts[0].start, 14);
+  assert.equal(analysis.bossCasts[0].end, 18);
   assert.ok(analysis.coverageBars.length > 0);
   assert.ok(analysis.coverageTimeline.maxCount >= 5);
   assert.equal(analysis.party[0].job, 'SCH');

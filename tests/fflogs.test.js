@@ -153,6 +153,60 @@ test('FFLogsClient 使用 OAuth + GraphQL 并正确分页事件', async () => {
   assert.equal(second.variables.startTime, 5000);
 });
 
+test('FFLogsClient.fetchFightEvents 同时抓取我方施法与敌方读条', async () => {
+  const testFight = { id: 7, startTime: 1000, endTime: 60000 };
+  const eventRequests = [];
+  let tokenCalls = 0;
+
+  const mockFetch = async (url, options = {}) => {
+    if (url === 'https://www.fflogs.com/oauth/token') {
+      tokenCalls += 1;
+      return jsonResponse({ access_token: 'mock-token', expires_in: 3600 });
+    }
+    if (url === 'https://www.fflogs.com/api/v2/client') {
+      const body = JSON.parse(options.body);
+      assert.match(body.query, /query Events/);
+      const variables = body.variables;
+      eventRequests.push(variables);
+      let data = [];
+      if (variables.dataType === 'Casts' && variables.hostilityType === 'Enemies') {
+        data = [
+          { type: 'begincast', timestamp: 2000, sourceID: 99, abilityGameID: 900001, duration: 4000 },
+          { type: 'cast', timestamp: 6000, sourceID: 99, abilityGameID: 900001 },
+        ];
+      } else if (variables.dataType === 'Casts' && variables.hostilityType === 'Friendlies') {
+        data = [{ type: 'cast', timestamp: 3000, sourceID: 1, abilityGameID: 7531 }];
+      }
+      return jsonResponse({
+        data: {
+          reportData: {
+            report: { events: { data, nextPageTimestamp: null } },
+          },
+        },
+      });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  const client = new FFLogsClient({
+    clientId: 'id',
+    clientSecret: 'secret',
+    fetchImpl: mockFetch,
+  });
+
+  const events = await client.fetchFightEvents({ code: 'REPORT' }, testFight);
+  const castRequests = eventRequests.filter((item) => item.dataType === 'Casts');
+  assert.deepEqual(
+    castRequests.map((item) => item.hostilityType).sort(),
+    ['Enemies', 'Friendlies']
+  );
+  assert.equal(events.casts.length, 1);
+  assert.equal(events.casts[0].sourceID, 1);
+  assert.equal(events.enemyCasts.length, 2);
+  assert.equal(events.enemyCasts[0].type, 'begincast');
+  assert.ok(tokenCalls >= 1);
+});
+
 test('FFLogsClient 在 401 时刷新令牌并重试一次', async () => {
   let tokenCalls = 0;
   let apiCalls = 0;
