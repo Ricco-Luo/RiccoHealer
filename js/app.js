@@ -333,7 +333,7 @@ function topbarHtml() {
 function footerHtml() {
   return `<footer class="site-footer">
     <div class="footer-inner">
-      <p>RiccoHealer v0.5.0 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
+      <p>RiccoHealer v0.6.0 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
       <p class="footer-links">
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener noreferrer">使用说明</a>
@@ -354,11 +354,11 @@ function renderLanding() {
         <div class="hero-copy">
           <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>FFXIV · FF LOGS REVIEW</p>
           <h1>把一场战报，<br>读成清晰的<span class="text-gradient">减伤时间轴</span>。</h1>
-          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 读条与伤害机制、团队减伤覆盖与每位玩家的技能轨道；按战报等级应用 CD / 减伤 / 持续时间，悬停时间轴查看实时覆盖人数与效果。</p>
+          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 读条、分P与伤害机制、团队减伤覆盖与每位玩家的技能轨道；点击技能查看逐人状态减伤、技能前后血量与盾量。</p>
           <ul class="hero-points">
-            <li>${icon('timeline', 17)}<span>Boss 读条、机制与技能覆盖同屏</span></li>
+            <li>${icon('timeline', 17)}<span>Boss 读条、分P、机制与技能覆盖同屏</span></li>
             <li>${icon('clock', 17)}<span>按战报等级应用 CD、减伤与持续时间</span></li>
-            <li>${icon('shield', 17)}<span>每次机制自动判断减伤覆盖</span></li>
+            <li>${icon('shield', 17)}<span>每次机制显示逐人减伤、血量与盾量</span></li>
             <li>${icon('users', 17)}<span>按玩家复盘，定位漏减伤的人</span></li>
           </ul>
           <div class="hero-cta">
@@ -404,7 +404,7 @@ function renderLanding() {
         <article class="feature-card card">
           <div class="feature-icon feature-icon-gold">${icon('timeline', 21)}</div>
           <h3>机制时间轴</h3>
-          <p>Boss 的读条与伤害机制按真实时间铺开，缩放浏览全程；点击机制或 Boss 读条，立即查看伤害类型和减伤安排。</p>
+          <p>Boss 的读条、分P与伤害机制按真实时间铺开，缩放浏览全程；点击机制或 Boss 读条，立即查看逐人血量、盾量与减伤安排。</p>
         </article>
         <article class="feature-card card">
           <div class="feature-icon feature-icon-teal">${icon('shield', 21)}</div>
@@ -414,7 +414,7 @@ function renderLanding() {
         <article class="feature-card card">
           <div class="feature-icon feature-icon-rose">${icon('users', 21)}</div>
           <h3>逐人复盘</h3>
-          <p>每位玩家的每个技能各占一行，方形图标与行同高并盖在施放起点，覆盖叠在冷却底条上；悬停时间轴还能看到实时覆盖人数与效果。</p>
+          <p>每位玩家的每个技能各占一行，方形图标为行高减 2px 并盖在施放起点，覆盖叠在冷却底条上；悬停时间轴还能看到实时覆盖人数与效果。</p>
         </article>
       </section>
     </main>
@@ -793,8 +793,8 @@ function renderReview() {
           </div>
           <div id="timeline-mount" class="timeline-mount"></div>
           <div class="timeline-foot">
-            <span class="foot-hint foot-hint-hover">${icon('info', 14)} 悬停时间轴查看该时刻生效的减伤、覆盖人数与效果；点击机制或 Boss 读条查看详情</span>
-            <span class="foot-hint foot-hint-touch">${icon('info', 14)} 每个技能一行；点按机制或 Boss 读条查看详情</span>
+            <span class="foot-hint foot-hint-hover">${icon('info', 14)} 悬停查看该时刻生效的减伤；点击机制或 Boss 读条查看逐人血量、盾量与减伤</span>
+            <span class="foot-hint foot-hint-touch">${icon('info', 14)} 每个技能一行；点按机制或 Boss 读条查看逐人血量、盾量与减伤</span>
             <span class="tl-legend" aria-hidden="true" title="Boss 读条按 begincast → cast 配对；技能行方形图标盖在施放起点，技能数据的基础时长绘制覆盖内条与冷却底条（青绿 / 琥珀 = 覆盖 / 持续，蓝色 = 冷却）；顶部团队减伤与悬浮读数按实际 Buff / Debuff 事件计算。">
               <span><i class="lg lg-mech"></i>机制伤害</span>
               <span><i class="lg lg-cover"></i>实际团队减伤</span>
@@ -1148,14 +1148,16 @@ function detailOverviewHtml(analysis) {
         <h2>机制详情</h2>
       </div>
     </div>
-    <p class="detail-lead">点击时间轴上的机制或 Boss 读条，或在下方伤害事件中选中一行，查看伤害类型、当时生效的减伤与护盾。</p>
+    <p class="detail-lead">点击时间轴上的机制或 Boss 读条，或在下方伤害事件中选中一行，查看伤害类型、逐人血量 / 盾量、状态减伤与团队减伤。</p>
     ${focusHtml}
     <section class="detail-guide">
       <h3>如何看覆盖</h3>
       <ul>
         <li>覆盖按机制<strong>首个伤害时点</strong>判定，只看当时真正生效的减伤与护盾。</li>
         <li>战斗等级由战斗员信息（CombatantInfo）识别；CD、持续时间、减伤百分比和技能可学习等级按该等级计算。</li>
-        <li>Boss 读条轨道显示读条类技能的开始与生效时间，也可点击：关联到命中玩家伤害事件时打开机制详情，否则打开读条详情。技能行左侧图标与条形上的图标同大，条形上的图标与行同高并盖在每次施放条形的起点。</li>
+        <li>时间轴顶部会同步 FF Logs 的分P（阶段切换点与阶段名称）。Boss 读条轨道显示读条类技能的开始与生效时间，也可点击：关联到命中玩家伤害事件时打开机制详情，否则打开读条详情。</li>
+        <li>技能行左侧图标与条形上的图标同为行高减 2px 的方形，条形上的图标盖在每次施放条形的起点。</li>
+        <li>点击机制后，右侧按命中玩家列出状态减伤、技能前后血量与盾量；血量 / 盾量来自 FF Logs 资源快照，技能前数值由技能后快照加回本次伤害与盾吸收得到。</li>
         <li>悬停时间轴任意位置可查看该时刻实际生效的减伤与覆盖人数；技能行条形按战报等级对应数据绘制覆盖 / 持续与冷却时间。</li>
         <li>Boss 身上的玩家减益（如雪仇、牵制、昏乱）会算作全体覆盖。</li>
         <li>实际减伤率 =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收。</li>
@@ -1230,6 +1232,97 @@ function detailBossCastHtml(cast) {
   </div>`;
 }
 
+function targetMitigationInfo(mechanic, target, gameData) {
+  const seen = new Set();
+  const items = [];
+  for (const item of mechanic.activeMitigations || []) {
+    if (item.scope !== 'boss' && !(item.targetIds || []).includes(target.id)) {
+      continue;
+    }
+    if (seen.has(item.statusId)) continue;
+    seen.add(item.statusId);
+    items.push(item);
+  }
+
+  let multiplier = 1;
+  let percentCount = 0;
+  for (const item of items) {
+    if (item.kind !== 'percent') continue;
+    const meta = gameData.statusesById.get(item.statusId);
+    const value = Number(meta?.[mechanic.damageType]);
+    if (Number.isFinite(value) && value < 1) {
+      multiplier *= Math.max(0, value);
+      percentCount += 1;
+    }
+  }
+  return { items, percentCount, reduction: Math.max(0, 1 - multiplier) };
+}
+
+function mitigationChipHtml(item, mechanic, gameData, partyById) {
+  const meta = gameData.statusesById.get(item.statusId);
+  const source = partyById.get(item.sourceId);
+  const value = Number(meta?.[mechanic.damageType]);
+  const short =
+    item.kind === 'shield'
+      ? '盾'
+      : Number.isFinite(value) && value < 1
+        ? `-${fmtPercent(1 - value, 0)}`
+        : '减伤';
+  const titleParts = [item.name, statusEffectText(meta)];
+  if (item.scope === 'boss') titleParts.push('Boss 目标减');
+  if (source) titleParts.push(`${source.name}（${source.jobName}）`);
+  titleParts.push(`剩余 ${fmtSeconds(item.remaining)}`);
+  return `<span class="mit-chip${item.kind === 'shield' ? ' is-shield' : ''}" title="${escapeHtml(titleParts.join(' · '))}">${escapeHtml(item.name)} <b>${short}</b></span>`;
+}
+
+function victimVitalHtml(label, hp, shield, maxHp) {
+  const hpTitle = maxHp > 0 ? `最大生命值 ${fmtNumber(maxHp)}` : '';
+  return `<div class="victim-vital">
+    <span class="vital-label">${label}</span>
+    <span class="vital-hp" title="${escapeHtml(hpTitle)}">血 <strong>${hp == null ? '—' : fmtNumber(hp)}</strong></span>
+    <span class="vital-shield">盾 <strong>${shield == null ? '—' : fmtNumber(shield)}</strong></span>
+  </div>`;
+}
+
+function victimCardHtml(target, mechanic, analysis, gameData, partyById) {
+  const player = partyById.get(target.id);
+  const role = player?.role || 'dps';
+  const job = player?.job || '??';
+  const name = player?.name || `玩家 ${target.id}`;
+  const info = targetMitigationInfo(mechanic, target, gameData);
+  const sorted = [...info.items].sort((a, b) => {
+    const kindOrder = (item) => (item.kind === 'shield' ? 1 : 0);
+    return kindOrder(a) - kindOrder(b) || String(a.name).localeCompare(String(b.name), 'zh-CN');
+  });
+  const chips = sorted
+    .map((item) => mitigationChipHtml(item, mechanic, gameData, partyById))
+    .join('');
+  const damageTitle = `${name} · 命中 ${target.hits} 次 · 原始 ${fmtNumber(target.raw)} · 实际 ${fmtNumber(target.actual)} · 护盾吸收 ${fmtNumber(target.absorbed)}`;
+  const totalText = info.percentCount
+    ? `合计 ${fmtPercent(info.reduction, 0)}`
+    : sorted.length
+      ? '仅护盾'
+      : '无减伤';
+  return `<li class="victim-card ${target.covered ? 'is-covered' : 'is-missed'}">
+    <div class="victim-head">
+      <span class="job-badge ${roleClass(role)}">${escapeHtml(job)}</span>
+      <span class="victim-name">${escapeHtml(name)}</span>
+      <span class="cov-pill ${target.covered ? 'cov-full' : 'cov-none'}">${target.covered ? '覆盖' : '缺口'}</span>
+      <span class="victim-damage" title="${escapeHtml(damageTitle)}">承伤 ${fmtCompact(target.raw)} → ${fmtCompact(target.actual)}</span>
+    </div>
+    <div class="victim-vitals">
+      ${victimVitalHtml('技能前', target.hitPointsBefore, target.shieldBefore, target.maxHitPoints)}
+      <span class="vital-arrow" aria-hidden="true">→</span>
+      ${victimVitalHtml('技能后', target.hitPointsAfter, target.shieldAfter, target.maxHitPoints)}
+    </div>
+    <div class="victim-mits">
+      <span class="victim-mit-label">状态减伤</span>
+      <span class="victim-mit-total">${totalText}</span>
+      ${chips}
+    </div>
+  </li>`;
+}
+
 function detailMechanicHtml(mechanic, analysis, gameData) {
   const partyById = new Map(analysis.party.map((player) => [player.id, player]));
   const order = new Map(analysis.party.map((player, index) => [player.id, index]));
@@ -1237,21 +1330,13 @@ function detailMechanicHtml(mechanic, analysis, gameData) {
   const reduction = mechanic.raw > 0 ? (mechanic.raw - mechanic.actual) / mechanic.raw : null;
   const rateWidth = reduction === null ? 0 : clamp(reduction * 100, 0, 100);
 
-  const targets = [...mechanic.targets]
+  const victimCards = [...mechanic.targets]
     .sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99))
-    .map((target) => {
-      const player = partyById.get(target.id);
-      const role = player?.role || 'dps';
-      const job = player?.job || '??';
-      const name = player?.name || `玩家 ${target.id}`;
-      const label = `${name}（${player?.jobName || '未知职业'}）· 原始 ${fmtNumber(target.raw)} → 实际 ${fmtNumber(target.actual)}`;
-      return `<div class="target-cell ${target.covered ? 'is-covered' : 'is-missed'}" title="${escapeHtml(label)}">
-        <span class="job-badge ${roleClass(role)}">${escapeHtml(job)}</span>
-        <span class="target-name">${escapeHtml(name)}</span>
-        ${icon(target.covered ? 'check' : 'minus', 14)}
-      </div>`;
-    })
+    .map((target) => victimCardHtml(target, mechanic, analysis, gameData, partyById))
     .join('');
+  const missingResources = mechanic.targets.filter(
+    (target) => target.hitPointsBefore == null && target.hitPointsAfter == null
+  ).length;
 
   const activeHtml = mechanic.activeMitigations.length
     ? `<ul class="mitigation-list">${mechanic.activeMitigations
@@ -1291,21 +1376,22 @@ function detailMechanicHtml(mechanic, analysis, gameData) {
 
     <section class="detail-section">
       <div class="section-headline">
-        <h3>覆盖情况</h3>
-        <span class="section-note">${mechanic.coveredTargets}/${mechanic.targetCount} 人</span>
+        <h3>逐人承伤与减伤</h3>
+        <span class="section-note">${mechanic.coveredTargets}/${mechanic.targetCount} 人覆盖</span>
       </div>
-      <div class="target-grid">${targets}</div>
+      <ul class="victim-list">${victimCards}</ul>
+      <p class="victim-footnote">技能前 / 后取该机制内该玩家首次 / 最后一次伤害的资源快照（多段机制取首尾）；技能前数值由技能后快照加回本次伤害与盾吸收得到。${missingResources ? `有 ${missingResources} 名玩家未返回资源快照，血量 / 盾量显示为 —。` : ''}</p>
     </section>
 
     <section class="detail-section">
       <div class="section-headline">
-        <h3>当时生效的减伤</h3>
+        <h3>团队减伤一览</h3>
         <span class="section-note">${mechanic.activeMitigations.length} 个效果</span>
       </div>
       ${activeHtml}
     </section>
 
-    <p class="detail-note">${icon('info', 14)} 覆盖按机制首个伤害时点判定；同名状态不叠加，实际减伤率来自 FF Logs 的原始 / 实际伤害。</p>
+    <p class="detail-note">${icon('info', 14)} 覆盖按机制首个伤害时点判定；同名状态不叠加，实际减伤率来自 FF Logs 的原始 / 实际伤害。「状态减伤」按目标当时生效的百分比减伤状态乘算，不含护盾、格挡、招架等结果。</p>
   </div>`;
 }
 

@@ -7,7 +7,13 @@ const MAX_PAGES = 200;
 const PAGE_LIMIT = 10000;
 
 export const EVENT_DATA_TYPES = [
-  { key: 'damage', dataType: 'DamageTaken', label: '伤害事件', preRollMs: 0 },
+  {
+    key: 'damage',
+    dataType: 'DamageTaken',
+    label: '伤害事件',
+    preRollMs: 0,
+    includeResources: true,
+  },
   { key: 'casts', dataType: 'Casts', label: '我方施法', preRollMs: 0 },
   {
     key: 'enemyCasts',
@@ -263,6 +269,18 @@ export class FFLogsClient {
               startTime
               endTime
               encounterID
+              phaseTransitions {
+                id
+                startTime
+              }
+            }
+            phases {
+              encounterID
+              phases {
+                id
+                name
+                isIntermission
+              }
             }
             masterData(translate: false) {
               actors(type: "Player") {
@@ -298,6 +316,12 @@ export class FFLogsClient {
       startTime: Number(fight.startTime) || 0,
       endTime: Number(fight.endTime) || 0,
       encounterID: fight.encounterID,
+      phaseTransitions: (fight.phaseTransitions || [])
+        .map((transition) => ({
+          id: Number(transition.id),
+          startTime: Number(transition.startTime) || 0,
+        }))
+        .filter((transition) => Number.isFinite(transition.id)),
     }));
 
     return {
@@ -306,6 +330,14 @@ export class FFLogsClient {
       startTime: Number(report.startTime) || 0,
       endTime: Number(report.endTime) || 0,
       fights,
+      phases: (report.phases || []).map((group) => ({
+        encounterID: Number(group.encounterID),
+        phases: (group.phases || []).map((phase) => ({
+          id: Number(phase.id),
+          name: phase.name || '',
+          isIntermission: Boolean(phase.isIntermission),
+        })),
+      })),
       actors: (report.masterData?.actors || []).map((actor) => ({
         id: Number(actor.id),
         name: actor.name || '',
@@ -326,7 +358,12 @@ export class FFLogsClient {
     reportCode,
     fight,
     dataType,
-    { preRollMs = 0, hostilityType = 'Friendlies', onProgress } = {}
+    {
+      preRollMs = 0,
+      hostilityType = 'Friendlies',
+      includeResources = false,
+      onProgress,
+    } = {}
   ) {
     const query = `
       query Events(
@@ -335,6 +372,7 @@ export class FFLogsClient {
         $endTime: Float
         $dataType: EventDataType!
         $hostilityType: HostilityType
+        $includeResources: Boolean
         $limit: Int
       ) {
         reportData {
@@ -345,6 +383,7 @@ export class FFLogsClient {
               dataType: $dataType
               hostilityType: $hostilityType
               translate: false
+              includeResources: $includeResources
               limit: $limit
             ) {
               data
@@ -367,6 +406,7 @@ export class FFLogsClient {
         endTime: end,
         dataType,
         hostilityType,
+        includeResources,
         limit: PAGE_LIMIT,
       });
       const block = data?.reportData?.report?.events;
@@ -401,6 +441,7 @@ export class FFLogsClient {
       const events = await this.fetchAllEvents(report.code, fight, spec.dataType, {
         preRollMs: spec.preRollMs,
         hostilityType: spec.hostilityType || 'Friendlies',
+        includeResources: Boolean(spec.includeResources),
         onProgress: (progress) => {
           onProgress?.({
             key: spec.key,

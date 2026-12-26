@@ -20,6 +20,7 @@ import {
 export const TL_PAD = 16;
 export const TL_RIGHT_TAIL = 200;
 
+const PHASE_LANE_H = 34;
 const BOSS_CAST_TOP = 8;
 const BOSS_CAST_ROW_H = 30;
 const MECH_TOP = 10;
@@ -207,6 +208,36 @@ export function renderTimelineHtml(analysis, gameData, options) {
     })
     .join('');
 
+  /* ---------- FF Logs 分P ---------- */
+  const phases = analysis.phases || [];
+  const phaseSegments = phases
+    .map((phase, index) => {
+      const start = Math.min(phase.time, duration);
+      const end = Math.min(
+        duration,
+        phases[index + 1]?.time != null ? phases[index + 1].time : duration
+      );
+      const x = TL_PAD + start * pps;
+      const width = Math.max(2, (end - start) * pps - 2);
+      const title = `${fmtTime(start)}–${fmtTime(end)} · ${phase.name}${phase.isIntermission ? '（转场）' : ''}`;
+      return `<div class="phase-seg phase-color-${index % 7}${phase.isIntermission ? ' is-intermission' : ''}" data-phase-id="${phase.id}" style="left:${x}px;width:${width}px" title="${escapeHtml(title)}">
+        <span>${escapeHtml(phase.name)}</span>
+      </div>`;
+    })
+    .join('');
+  const phaseLabel = phases.length
+    ? `<div class="tl-label tl-label-phase" style="height:${PHASE_LANE_H}px" title="阶段切换点来自 FF Logs 战报">
+        <span class="lane-icon">${icon('flag', 16)}</span>
+        <span class="lane-text">
+          <span class="lane-title">战斗阶段</span>
+          <span class="lane-sub">${phases.length} 个阶段 · 来自 FF Logs</span>
+        </span>
+      </div>`
+    : '';
+  const phaseLane = phases.length
+    ? `<div class="tl-lane tl-lane-phase" style="height:${PHASE_LANE_H}px">${phaseSegments}</div>`
+    : '';
+
   /* ---------- Boss 读条：开始 → 结束 / 生效点 ---------- */
   const bossCasts = analysis.bossCasts || [];
   const bossCastItems = bossCasts.map((cast) => {
@@ -361,6 +392,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
     </div>
     <div class="tl-main">
       <div class="tl-labels">
+        ${phaseLabel}
         ${bossCastLabel}
         ${mechLabel}
         ${coverLabel}
@@ -369,6 +401,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
       <div class="tl-tracks-view" id="tl-tracks-view">
         <div class="tl-tracks" style="width:${innerWidth}px">
           <div class="tl-grid" aria-hidden="true">${gridHtml}</div>
+          ${phaseLane}
           ${bossCastLane}
           <div class="tl-lane tl-lane-mechanic" style="height:${mechHeight}px">
             ${mechLines}

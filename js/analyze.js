@@ -339,6 +339,52 @@ function linkBossCastsToMechanics(bossCasts, mechanics, abilityMap) {
 }
 
 /**
+ * 从 FF Logs 战报的 phaseTransitions / report.phases 还原战斗阶段。
+ * 时间零点与伤害机制一致（fight.startTime），名称从 encounter 的阶段名称表读取。
+ */
+export function buildFightPhases(raw, durationValue) {
+  const fight = raw.fight || {};
+  const transitions = Array.isArray(fight.phaseTransitions)
+    ? fight.phaseTransitions
+    : [];
+  if (!transitions.length) return [];
+
+  const duration = Math.max(0, Number(durationValue) || 0);
+  const fightStart = Number(fight.startTime) || 0;
+  const encounterID = Number(fight.encounterID);
+  const group = (raw.report?.phases || []).find(
+    (entry) => Number(entry.encounterID) === encounterID
+  );
+  const metadata = new Map(
+    (group?.phases || []).map((phase) => [Number(phase.id), phase])
+  );
+
+  const sorted = transitions
+    .map((transition) => {
+      const id = Number(transition.id);
+      if (!Number.isFinite(id)) return null;
+      const meta = metadata.get(id);
+      const relative = (Number(transition.startTime) - fightStart) / 1000;
+      return {
+        id,
+        name: meta?.name || `P${id}`,
+        isIntermission: Boolean(meta?.isIntermission),
+        time: Math.max(0, Math.min(duration, relative)),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.time - b.time);
+
+  const result = [];
+  for (const phase of sorted) {
+    const last = result[result.length - 1];
+    if (last && phase.time - last.time < 1) result[result.length - 1] = phase;
+    else result.push(phase);
+  }
+  return result;
+}
+
+/**
  * 从战斗员信息事件识别战斗等级（取出现次数最多的玩家等级）。
  * 找不到 CombatantInfo 时退回 100 级，并在结果中标注来源。
  */
@@ -433,8 +479,52 @@ function buildBossCasts(raw, partyIds, duration, abilityMap, actionNames) {
   return bossCasts;
 }
 
+function targetResourceData(event) {
+  if (event.targetResources) {
+    if (
+      event.targetResources.absorb == null &&
+      event.resourceActor === 2 &&
+      event.absorb != null
+    ) {
+      return { ...event.targetResources, absorb: event.absorb };
+    }
+    return event.targetResources;
+  }
+  // 部分事件响应把资源快照平铺在事件顶层，用 resourceActor 标记归属（2 = 目标）。
+  if (event.resourceActor === 2 && event.hitPoints != null) return event;
+  if (event.resourceActor == null && event.type === 'damage' && event.hitPoints != null) {
+    return event;
+  }
+  return null;
+}
+
+function detectTargetShieldUnit(raw) {
+  let maxAbsorb = 0;
+  for (const event of raw.events?.damage || []) {
+    if (event.type !== 'damage') continue;
+    const value = Math.abs(Number(targetResourceData(event)?.absorb));
+    if (Number.isFinite(value)) maxAbsorb = Math.max(maxAbsorb, value);
+  }
+  // RPGLogs 文档将 ResourceData.absorb 描述为最大生命值百分比；
+  // 兼容不同版本返回的 0–1 比例、0–100 百分比或绝对盾量。
+  if (maxAbsorb > 100) return 'absolute';
+  if (maxAbsorb > 1) return 'percent';
+  return 'ratio';
+}
+
+function shieldAmount(resource, maxHitPoints, unit) {
+  if (!resource) return null;
+  const raw = Number(resource.absorb);
+  if (!Number.isFinite(raw)) return null;
+  if (raw <= 0) return 0;
+  if (unit === 'absolute') return Math.round(raw);
+  if (!(maxHitPoints > 0)) return null;
+  return Math.round(unit === 'percent' ? (raw / 100) * maxHitPoints : raw * maxHitPoints);
+}
+
 function normalizeDamageEvents(raw, partyIds, abilityMap, actionNames, options) {
   const fightStartMs = Number(raw.fight?.startTime) || 0;
+  const shieldUnit = detectTargetShieldUnit(raw);
   const result = [];
 
   for (const event of raw.events?.damage || []) {
@@ -478,6 +568,27 @@ function normalizeDamageEvents(raw, partyIds, abilityMap, actionNames, options) 
     }
     if (!(rawAmount > 0) && !(amount > 0) && !(absorbed > 0)) continue;
 
+    const resources = targetResourceData(event);
+    const hitPointsAfter =
+      resources?.hitPoints != null && Number.isFinite(Number(resources.hitPoints))
+        ? Number(resources.hitPoints)
+        : null;
+    const maxHitPoints =
+      resources?.maxHitPoints != null && Number.isFinite(Number(resources.maxHitPoints))
+        ? Number(resources.maxHitPoints)
+        : null;
+    const shieldAfter = shieldAmount(resources, maxHitPoints, shieldUnit);
+    const hitPointsBefore =
+      hitPointsAfter != null
+        ? Math.max(
+            0,
+            Math.min(
+              maxHitPoints > 0 ? maxHitPoints : Infinity,
+              hitPointsAfter + amount
+            )
+          )
+        : null;
+
     result.push({
       timestampMs: Number(event.timestamp) || 0,
       time,
@@ -492,6 +603,11 @@ function normalizeDamageEvents(raw, partyIds, abilityMap, actionNames, options) 
       absorbed,
       multiplier,
       tick: Boolean(event.tick),
+      hitPointsBefore,
+      hitPointsAfter,
+      maxHitPoints,
+      shieldBefore: shieldAfter != null ? shieldAfter + absorbed : null,
+      shieldAfter,
     });
   }
 
@@ -523,6 +639,7 @@ function groupDamageEvents(events, windowMs) {
     }
 
     const targetMap = new Map();
+    const resourceRanges = new Map();
     let raw = 0;
     let actual = 0;
     let absorbed = 0;
@@ -546,7 +663,31 @@ function groupDamageEvents(events, windowMs) {
       target.actual += member.actual;
       target.absorbed += member.absorbed;
       target.hits += 1;
+
+      if (member.hitPointsAfter != null || member.shieldAfter != null) {
+        let range = resourceRanges.get(member.targetId);
+        if (!range) {
+          range = { first: member, last: member };
+          resourceRanges.set(member.targetId, range);
+        } else {
+          range.last = member;
+        }
+      }
     }
+
+    const targets = Array.from(targetMap.values()).map((target) => {
+      const range = resourceRanges.get(target.id);
+      if (!range) return target;
+      return {
+        ...target,
+        hitPointsBefore: range.first.hitPointsBefore,
+        hitPointsAfter: range.last.hitPointsAfter,
+        maxHitPoints: range.last.maxHitPoints ?? range.first.maxHitPoints,
+        shieldBefore: range.first.shieldBefore,
+        shieldAfter: range.last.shieldAfter,
+        resourceKnown: true,
+      };
+    });
 
     groups.push({
       time: base.time,
@@ -558,7 +699,7 @@ function groupDamageEvents(events, windowMs) {
       actual,
       absorbed,
       hits: members.length,
-      targets: Array.from(targetMap.values()),
+      targets,
     });
   }
 
@@ -938,6 +1079,7 @@ export function analyzeFight(raw, gameData, options = {}) {
   const party = resolveParty(raw, levelGameData);
   const partyIds = new Set(party.map((player) => player.id));
   const meta = buildMeta(raw);
+  const phases = buildFightPhases(raw, meta.duration);
 
   // 状态区间
   const intervals = buildStatusIntervals(raw, levelGameData, partyIds);
@@ -1019,6 +1161,7 @@ export function analyzeFight(raw, gameData, options = {}) {
   return {
     meta,
     party,
+    phases,
     mechanics,
     casts,
     bossCasts,

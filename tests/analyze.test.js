@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   analyzeFight,
+  buildFightPhases,
   detectDamageType,
   detectFightLevel,
   toStatusId,
@@ -393,6 +394,170 @@ test('90 级战报按等级降低 CD、缩短持续时间并过滤未学习技�
   assert.equal(analysis.gameData.statusesById.get(1934).physical, 0.9);
 });
 
+test('战报阶段按 phaseTransitions 还原、钳到零点并合并 1 秒内切换', () => {
+  const raw = {
+    report: {
+      phases: [
+        {
+          encounterID: 0,
+          phases: [
+            { id: 1, name: 'P1: A', isIntermission: false },
+            { id: 2, name: 'P2: B', isIntermission: false },
+            { id: 3, name: 'P3: C', isIntermission: true },
+          ],
+        },
+      ],
+    },
+    fight: {
+      startTime: 0,
+      encounterID: 0,
+      phaseTransitions: [
+        { id: 1, startTime: -1000 },
+        { id: 2, startTime: 10000 },
+        { id: 3, startTime: 10400 },
+        { id: 4, startTime: 20000 },
+      ],
+    },
+  };
+  const phases = buildFightPhases(raw, 30);
+  assert.deepEqual(
+    phases.map((phase) => [phase.id, phase.name, phase.time]),
+    [
+      [1, 'P1: A', 0],
+      [3, 'P3: C', 10.4],
+      [4, 'P4', 20],
+    ]
+  );
+  assert.equal(phases[1].isIntermission, true);
+});
+
+test('伤害事件保留目标生命与护盾快照，并按多段首尾汇总', () => {
+  const raw = makeRaw();
+  raw.events.buffs = [];
+  raw.events.debuffs = [];
+  raw.events.casts = [];
+  raw.events.enemyCasts = [];
+  raw.events.damage = [
+    {
+      type: 'damage',
+      timestamp: 10000,
+      sourceID: 99,
+      targetID: 1,
+      abilityGameID: 900001,
+      amount: 300,
+      unmitigatedAmount: 1000,
+      absorbed: 200,
+      multiplier: 0.5,
+      targetResources: { hitPoints: 50000, maxHitPoints: 200000, absorb: 10 },
+    },
+    {
+      type: 'damage',
+      timestamp: 10500,
+      sourceID: 99,
+      targetID: 1,
+      abilityGameID: 900001,
+      amount: 100,
+      unmitigatedAmount: 500,
+      absorbed: 200,
+      multiplier: 0.4,
+      targetResources: { hitPoints: 49700, maxHitPoints: 200000, absorb: 9.9 },
+    },
+  ];
+
+  const analysis = analyzeFight(raw, gameData);
+  const mechanic = analysis.mechanics.find((item) => item.abilityId === 900001);
+  assert.ok(mechanic);
+  assert.equal(mechanic.targets[0].hits, 2);
+  assert.equal(mechanic.targets[0].hitPointsBefore, 50300);
+  assert.equal(mechanic.targets[0].hitPointsAfter, 49700);
+  assert.equal(mechanic.targets[0].maxHitPoints, 200000);
+  assert.equal(mechanic.targets[0].shieldBefore, 20200);
+  assert.equal(mechanic.targets[0].shieldAfter, 19800);
+  assert.equal(mechanic.targets[0].resourceKnown, true);
+});
+
+test('缺失资源快照时血量与盾量保持未知，绝对盾量也能读取', () => {
+  const raw = makeRaw();
+  raw.events.buffs = [];
+  raw.events.debuffs = [];
+  raw.events.casts = [];
+  raw.events.enemyCasts = [];
+  raw.events.damage = [
+    {
+      type: 'damage',
+      timestamp: 10000,
+      sourceID: 99,
+      targetID: 1,
+      abilityGameID: 900001,
+      amount: 1000,
+      unmitigatedAmount: 1000,
+      absorbed: 0,
+    },
+    {
+      type: 'damage',
+      timestamp: 10400,
+      sourceID: 99,
+      targetID: 2,
+      abilityGameID: 900001,
+      amount: 1000,
+      unmitigatedAmount: 1000,
+      absorbed: 500,
+      targetResources: { hitPoints: 80000, maxHitPoints: 200000, absorb: 12000 },
+    },
+  ];
+
+  const analysis = analyzeFight(raw, gameData);
+  const mechanic = analysis.mechanics.find((item) => item.abilityId === 900001);
+  const [unknownTarget, knownTarget] = mechanic.targets;
+  assert.equal(unknownTarget.hitPointsBefore, undefined);
+  assert.equal(unknownTarget.shieldBefore, undefined);
+  assert.equal(unknownTarget.resourceKnown, undefined);
+  assert.equal(knownTarget.hitPointsBefore, 81000);
+  assert.equal(knownTarget.hitPointsAfter, 80000);
+  assert.equal(knownTarget.shieldBefore, 12500);
+  assert.equal(knownTarget.shieldAfter, 12000);
+});
+
+test('兼容比例盾量与顶层资源快照格式', () => {
+  const make = (resource) => {
+    const raw = makeRaw();
+    raw.events.buffs = [];
+    raw.events.debuffs = [];
+    raw.events.casts = [];
+    raw.events.enemyCasts = [];
+    raw.events.damage = [
+      {
+        type: 'damage',
+        timestamp: 10000,
+        sourceID: 99,
+        targetID: 1,
+        abilityGameID: 900001,
+        amount: 1000,
+        unmitigatedAmount: 1000,
+        absorbed: 500,
+        ...resource,
+      },
+    ];
+    return analyzeFight(raw, gameData).mechanics[0].targets[0];
+  };
+
+  const ratio = make({
+    targetResources: { hitPoints: 50000, maxHitPoints: 200000, absorb: 0.1 },
+  });
+  assert.equal(ratio.shieldAfter, 20000);
+  assert.equal(ratio.shieldBefore, 20500);
+
+  const topLevel = make({
+    resourceActor: 2,
+    hitPoints: 50000,
+    maxHitPoints: 200000,
+    absorb: 10,
+  });
+  assert.equal(topLevel.shieldAfter, 20000);
+  assert.equal(topLevel.shieldBefore, 20500);
+  assert.equal(topLevel.hitPointsBefore, 51000);
+});
+
 test('Boss 读条：成对 begincast/cast 生成起止点，忽略瞬发、中断与过期读条', () => {
   const raw = makeRaw();
   raw.events.enemyCasts = [
@@ -431,6 +596,23 @@ test('内置演示战报的关键结果稳定', () => {
   assert.equal(analysis.stats.partial, 1);
   assert.equal(analysis.stats.uncovered, 1);
   assert.equal(analysis.stats.gapCount, 2);
+  assert.deepEqual(
+    analysis.phases.map((phase) => [phase.name, phase.time]),
+    [
+      ['P1: 起手', 0],
+      ['P2: 中场', 160],
+      ['P3: 终盘', 305],
+    ]
+  );
+  assert.ok(
+    analysis.mechanics[0].targets.every(
+      (target) =>
+        Number.isFinite(target.hitPointsBefore) &&
+        Number.isFinite(target.hitPointsAfter) &&
+        Number.isFinite(target.shieldBefore) &&
+        Number.isFinite(target.shieldAfter)
+    )
+  );
 
   assert.equal(analysis.mechanics[4].time, 140);
   assert.equal(analysis.mechanics[4].coveredTargets, 0);

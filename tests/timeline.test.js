@@ -55,6 +55,15 @@ test('每个玩家×技能单独一行，并绘制叠放覆盖/冷却条、施�
   assert.match(html, /class="tl-label tl-label-boss-cast"/);
   assert.match(html, /class="tl-lane tl-lane-boss-cast"/);
   assert.match(html, /读条开始 0:14 → 生效 0:18/);
+
+  // 分P：取自 FF Logs，按阶段切换点铺开
+  assert.equal(analysis.phases.length, 3);
+  assert.match(html, /class="tl-label tl-label-phase"/);
+  assert.match(html, /class="tl-lane tl-lane-phase"/);
+  assert.equal((html.match(/class="phase-seg /g) || []).length, 3);
+  assert.match(html, /P1: 起手/);
+  assert.match(html, /P2: 中场/);
+  assert.match(html, /P3: 终盘/);
   assert.equal(
     (html.match(/class="boss-cast-item boss-cast-btn/g) || []).length,
     analysis.bossCasts.length

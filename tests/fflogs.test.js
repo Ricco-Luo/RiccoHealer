@@ -178,6 +178,23 @@ test('FFLogsClient.fetchFightEvents 同时抓取我方施法、敌方读条与�
         data = [{ type: 'cast', timestamp: 3000, sourceID: 1, abilityGameID: 7531 }];
       } else if (variables.dataType === 'CombatantInfo') {
         data = [{ type: 'combatantinfo', timestamp: 0, sourceID: 1, level: 100 }];
+      } else if (variables.dataType === 'DamageTaken') {
+        data = [
+          {
+            type: 'damage',
+            timestamp: 3000,
+            sourceID: 99,
+            targetID: 1,
+            abilityGameID: 900001,
+            amount: 1000,
+            absorbed: 500,
+            targetResources: {
+              hitPoints: 50000,
+              maxHitPoints: 200000,
+              absorb: 10,
+            },
+          },
+        ];
       }
       return jsonResponse({
         data: {
@@ -208,6 +225,12 @@ test('FFLogsClient.fetchFightEvents 同时抓取我方施法、敌方读条与�
   assert.equal(events.enemyCasts[0].type, 'begincast');
   assert.equal(events.combatantInfo.length, 1);
   assert.equal(events.combatantInfo[0].level, 100);
+  assert.equal(events.damage.length, 1);
+  assert.equal(events.damage[0].targetResources.hitPoints, 50000);
+  assert.equal(
+    eventRequests.find((item) => item.dataType === 'DamageTaken')?.includeResources,
+    true
+  );
   assert.ok(eventRequests.some((item) => item.dataType === 'CombatantInfo'));
   assert.ok(tokenCalls >= 1);
 });
@@ -271,6 +294,19 @@ test('FFLogsClient.fetchReport 归一化战报、战斗与 masterData', async ()
                   startTime: 10000,
                   endTime: 310000,
                   encounterID: 90,
+                  phaseTransitions: [
+                    { id: 1, startTime: 10000 },
+                    { id: 2, startTime: 160000 },
+                  ],
+                },
+              ],
+              phases: [
+                {
+                  encounterID: 90,
+                  phases: [
+                    { id: 1, name: 'P1: Start', isIntermission: false },
+                    { id: 2, name: 'P2: End', isIntermission: true },
+                  ],
                 },
               ],
               masterData: {
@@ -312,6 +348,19 @@ test('FFLogsClient.fetchReport 归一化战报、战斗与 masterData', async ()
   assert.equal(report.title, '测试报告');
   assert.equal(report.fights[0].kill, true);
   assert.equal(report.fights[0].startTime, 10000);
+  assert.deepEqual(report.fights[0].phaseTransitions, [
+    { id: 1, startTime: 10000 },
+    { id: 2, startTime: 160000 },
+  ]);
+  assert.deepEqual(report.phases, [
+    {
+      encounterID: 90,
+      phases: [
+        { id: 1, name: 'P1: Start', isIntermission: false },
+        { id: 2, name: 'P2: End', isIntermission: true },
+      ],
+    },
+  ]);
   assert.equal(report.actors[0].subType, 'Paladin');
   assert.equal(report.abilities[0].gameID, 185);
 });

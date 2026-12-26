@@ -307,6 +307,16 @@ export function buildDemoRaw(gameData) {
       title: 'RiccoHealer 演示战报（虚构数据）',
       startTime: DEMO_EPOCH,
       endTime: DEMO_EPOCH + FIGHT_DURATION * 1000,
+      phases: [
+        {
+          encounterID: 0,
+          phases: [
+            { id: 1, name: 'P1: 起手', isIntermission: false },
+            { id: 2, name: 'P2: 中场', isIntermission: false },
+            { id: 3, name: 'P3: 终盘', isIntermission: false },
+          ],
+        },
+      ],
     },
     fight: {
       id: 1,
@@ -316,6 +326,11 @@ export function buildDemoRaw(gameData) {
       startTime: FIGHT_START_MS,
       endTime: FIGHT_DURATION * 1000,
       encounterID: 0,
+      phaseTransitions: [
+        { id: 1, startTime: 0 },
+        { id: 2, startTime: 160_000 },
+        { id: 3, startTime: 305_000 },
+      ],
     },
     actors,
     abilities,
@@ -334,8 +349,16 @@ export function buildDemoRaw(gameData) {
   const intervals = buildStatusIntervals(raw, gameData, partyIds);
   const intervalIndex = indexIntervalsByTarget(intervals);
   const damage = [];
+  const maxHpByPlayer = new Map(
+    PARTY.map((member) => {
+      const role = gameData.jobs[member.job]?.role;
+      const maxHp = role === 'tank' ? 270000 : role === 'healer' ? 210000 : 195000;
+      return [member.id, maxHp];
+    })
+  );
 
   for (const mechanic of MECHANICS) {
+    const mechanicIndex = MECHANICS.indexOf(mechanic);
     const damageType = mechanic.type === 128 ? 'physical' : 'magical';
     const offsets = mechanic.hitOffsetsMs || [0];
 
@@ -361,12 +384,17 @@ export function buildDemoRaw(gameData) {
       }
       multiplier = Math.max(0, Math.min(1, multiplier));
 
+      const maxHp = maxHpByPlayer.get(targetId) || 200000;
+      const preHpFactor = 0.75 + ((mechanicIndex * 7 + targetId * 11) % 20) / 100;
+      let currentHp = Math.round(maxHp * preHpFactor);
+      let remainingShield = shieldCount * SHIELD_ABSORB_PER_STATUS;
+
       for (const offset of offsets) {
         const mitigated = Math.round(mechanic.raw * multiplier);
-        const absorbed = Math.min(
-          mitigated,
-          shieldCount * SHIELD_ABSORB_PER_STATUS
-        );
+        const absorbed = Math.min(mitigated, remainingShield);
+        remainingShield -= absorbed;
+        const amount = Math.max(0, mitigated - absorbed);
+        currentHp = Math.max(0, currentHp - amount);
         damage.push({
           type: 'damage',
           timestamp: Math.round(mechanic.time * 1000) + offset,
@@ -374,9 +402,14 @@ export function buildDemoRaw(gameData) {
           targetID: targetId,
           abilityGameID: mechanic.id,
           unmitigatedAmount: mechanic.raw,
-          amount: Math.max(0, mitigated - absorbed),
+          amount,
           absorbed,
           multiplier,
+          targetResources: {
+            hitPoints: currentHp,
+            maxHitPoints: maxHp,
+            absorb: Number(((remainingShield / maxHp) * 100).toFixed(3)),
+          },
         });
       }
     }
