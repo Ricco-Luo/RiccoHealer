@@ -331,7 +331,7 @@ function topbarHtml() {
 function footerHtml() {
   return `<footer class="site-footer">
     <div class="footer-inner">
-      <p>RiccoHealer v0.4.1 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
+      <p>RiccoHealer v0.4.2 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
       <p class="footer-links">
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener noreferrer">使用说明</a>
@@ -1138,7 +1138,7 @@ function detailOverviewHtml(analysis) {
       <h3>如何看覆盖</h3>
       <ul>
         <li>覆盖按机制<strong>首个伤害时点</strong>判定，只看当时真正生效的减伤与护盾。</li>
-        <li>Boss 读条轨道显示读条类技能的开始与生效时间；技能行里的方形图标盖在每次施放条形的起点，覆盖内条叠在冷却底条上。</li>
+        <li>Boss 读条轨道显示读条类技能的开始与生效时间；技能行里的方形图标与行同高并盖在每次施放条形的起点，覆盖内条叠在冷却底条上。</li>
         <li>悬停时间轴任意位置可查看该时刻实际生效的减伤与覆盖人数；技能行条形按技能数据绘制覆盖 / 持续与冷却时间。</li>
         <li>Boss 身上的玩家减益（如雪仇、牵制、昏乱）会算作全体覆盖。</li>
         <li>实际减伤率 =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收。</li>

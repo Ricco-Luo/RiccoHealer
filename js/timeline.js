@@ -302,7 +302,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
       );
 
       trackRows.push(
-        `<div class="tl-lane tl-lane-skill ${roleClass(player.role)}" data-action-id="${skill.actionId}" data-player-id="${player.id}" style="height:${SKILL_ROW_H}px">${skillBarsHtml(skill, pps, duration)}</div>`
+        `<div class="tl-lane tl-lane-skill ${roleClass(player.role)}" data-action-id="${skill.actionId}" data-player-id="${player.id}" style="height:${SKILL_ROW_H}px;--skill-row-h:${SKILL_ROW_H}px">${skillBarsHtml(skill, pps, duration)}</div>`
       );
     }
   }
