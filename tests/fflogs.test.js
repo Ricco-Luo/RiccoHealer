@@ -153,7 +153,7 @@ test('FFLogsClient 使用 OAuth + GraphQL 并正确分页事件', async () => {
   assert.equal(second.variables.startTime, 5000);
 });
 
-test('FFLogsClient.fetchFightEvents 同时抓取我方施法、敌方读条与战斗员等级', async () => {
+test('FFLogsClient.fetchFightEvents 同时抓取我方施法、敌方读条、治疗与战斗员等级', async () => {
   const testFight = { id: 7, startTime: 1000, endTime: 60000 };
   const eventRequests = [];
   let tokenCalls = 0;
@@ -178,6 +178,17 @@ test('FFLogsClient.fetchFightEvents 同时抓取我方施法、敌方读条与�
         data = [{ type: 'cast', timestamp: 3000, sourceID: 1, abilityGameID: 7531 }];
       } else if (variables.dataType === 'CombatantInfo') {
         data = [{ type: 'combatantinfo', timestamp: 0, sourceID: 1, level: 100 }];
+      } else if (variables.dataType === 'Healing') {
+        data = [
+          {
+            type: 'heal',
+            timestamp: 4000,
+            sourceID: 9101,
+            targetID: 1,
+            abilityGameID: 1001223,
+            amount: 10000,
+          },
+        ];
       } else if (variables.dataType === 'DamageTaken') {
         data = [
           {
@@ -227,10 +238,13 @@ test('FFLogsClient.fetchFightEvents 同时抓取我方施法、敌方读条与�
   assert.equal(events.combatantInfo[0].level, 100);
   assert.equal(events.damage.length, 1);
   assert.equal(events.damage[0].targetResources.hitPoints, 50000);
+  assert.equal(events.healing.length, 1);
+  assert.equal(events.healing[0].abilityGameID, 1001223);
   assert.equal(
     eventRequests.find((item) => item.dataType === 'DamageTaken')?.includeResources,
     true
   );
+  assert.ok(eventRequests.some((item) => item.dataType === 'Healing'));
   assert.ok(eventRequests.some((item) => item.dataType === 'CombatantInfo'));
   assert.ok(tokenCalls >= 1);
 });
@@ -269,7 +283,7 @@ test('FFLogsClient 在 401 时刷新令牌并重试一次', async () => {
   assert.equal(apiCalls, 2);
 });
 
-test('FFLogsClient.fetchReport 归一化战报、战斗与 masterData', async () => {
+test('FFLogsClient.fetchReport 归一化战报、战斗、阶段与含宠物归属的 masterData', async () => {
   const mockFetch = async (url, options = {}) => {
     if (url === 'https://www.fflogs.com/oauth/token') {
       return jsonResponse({ access_token: 'token', expires_in: 3600 });
@@ -277,6 +291,7 @@ test('FFLogsClient.fetchReport 归一化战报、战斗与 masterData', async ()
     if (url === 'https://cn.fflogs.com/api/v2/client') {
       const body = JSON.parse(options.body);
       assert.match(body.query, /query Report/);
+      assert.match(body.query, /petOwner/);
       return jsonResponse({
         data: {
           reportData: {
@@ -317,6 +332,14 @@ test('FFLogsClient.fetchReport 归一化战报、战斗与 masterData', async ()
                     type: 'Player',
                     subType: 'Paladin',
                     server: 'Test',
+                  },
+                  {
+                    id: 9101,
+                    name: 'Eos',
+                    type: 'Pet',
+                    subType: '',
+                    server: '',
+                    petOwner: 1,
                   },
                 ],
                 abilities: [
@@ -362,5 +385,7 @@ test('FFLogsClient.fetchReport 归一化战报、战斗与 masterData', async ()
     },
   ]);
   assert.equal(report.actors[0].subType, 'Paladin');
+  assert.equal(report.actors[1].petOwner, 1);
+  assert.equal(report.actors[1].type, 'Pet');
   assert.equal(report.abilities[0].gameID, 185);
 });

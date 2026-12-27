@@ -117,6 +117,8 @@ export function buildDemoRaw(gameData) {
   const enemyCasts = [];
   const buffs = [];
   const debuffs = [];
+  const healing = [];
+  const EOS_ID = 9101;
   const combatantInfo = PARTY.map((member) => ({
     type: 'combatantinfo',
     timestamp: 0,
@@ -282,6 +284,33 @@ export function buildDemoRaw(gameData) {
   addBuff('pctShield', PIGMENT, 232, ALL);
   addBuff('pctShield', PIGMENT, 348, ALL);
 
+  /* ---------- 职业资源示例（只驱动玩家名行的资源模拟，不进入减伤时间轴） ---------- */
+  for (const time of [2, 62, 122, 182, 242, 302, 362]) {
+    castEvent(SORA, time, 166, SORA); // 以太超流
+  }
+  for (const time of [4, 30, 90, 150, 210, 270, 330, 390]) {
+    castEvent(SORA, time, 167, BOSS_ID); // 能量吸收（消耗一层并对异想以太 +10）
+  }
+  castEvent(EOS_ID, 100, 7438, RICCO); // 异想联结
+  for (const time of [100, 101, 102]) {
+    healing.push({
+      type: 'heal',
+      timestamp: time * 1000,
+      sourceID: EOS_ID,
+      targetID: RICCO,
+      abilityGameID: STATUS_OFFSET + 1223,
+      amount: 12000,
+    });
+  }
+  for (let time = 5; time < FIGHT_DURATION; time += 5) {
+    castEvent(RICCO, time, 7, BOSS_ID); // 骑士普通攻击，每击 +5 忠义值
+  }
+  castEvent(YUKI, 10, 16535, BOSS_ID); // 苦难之心：消耗 3 层血百合
+  castEvent(YUKI, 20, 16531, RICCO); // 安慰之心：治疗百合 -1，血百合 +1
+  castEvent(YUKI, 60, 16534, YUKI); // 狂喜之心
+  castEvent(YUKI, 100, 16531, RICCO); // 安慰之心
+  castEvent(YUKI, 130, 16535, BOSS_ID); // 苦难之心
+
   const actors = [
     ...PARTY.map((member) => ({
       id: member.id,
@@ -291,6 +320,7 @@ export function buildDemoRaw(gameData) {
       server: '演示',
     })),
     { id: BOSS_ID, name: '演练目标', type: 'NPC', subType: '', server: '' },
+    { id: EOS_ID, name: 'Eos', type: 'Pet', subType: '', server: '演示', petOwner: SORA },
   ];
 
   const abilities = MECHANICS.map((mechanic) => ({
@@ -339,6 +369,7 @@ export function buildDemoRaw(gameData) {
       enemyCasts,
       buffs,
       debuffs,
+      healing,
       combatantInfo,
       damage: [],
     },

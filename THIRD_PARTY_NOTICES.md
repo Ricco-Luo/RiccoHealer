@@ -70,6 +70,39 @@ SOFTWARE.
   - 参考内容：FF Logs 战报解析流程、按技能 / 玩家整理时间轴的交互方式。
   - 仓库：https://github.com/SithF/xivtoolssf
 
+- **xivanalysis/xivanalysis**
+  - 参考版本提交：`449ae54a6296c66d513c56b3e93de522b8dcddf9`
+  - 许可证：MIT（Copyright (c) 2018 Saxon Landers & contributors）
+  - 参考内容：学者、白魔、占星、贤者、骑士的量谱 / 资源模拟规则；FF Logs `gaugeUpdate` 只记录上传者本人的判断依据。
+  - 仓库：https://github.com/xivanalysis/xivanalysis
+  - 本项目按其规则重新实现了资源模拟，没有将 xivanalysis 应用源码引入页面。
+
+### MIT License（xivanalysis）
+
+```text
+MIT License
+
+Copyright (c) 2018 Saxon Landers & contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## FF Logs
 
 - 数据与接口：https://www.fflogs.com/

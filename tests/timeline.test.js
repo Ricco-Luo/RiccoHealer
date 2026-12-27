@@ -46,6 +46,12 @@ test('每个玩家×技能单独一行，并绘制叠放覆盖/冷却条、施�
   assert.equal((html.match(/class="sk-cd/g) || []).length, analysis.casts.length);
   assert.equal((html.match(/class="sk-icon/g) || []).length, analysis.casts.length);
   assert.equal((html.match(/class="sk-cast/g) || []).length, 0);
+  assert.match(html, /class="tl-pinned"/);
+  assert.match(html, /class="tl-body"/);
+  assert.match(html, /id="tl-head-tracks-view"/);
+  assert.match(html, /data-hover="team"/);
+  assert.match(html, /data-hover="player"/);
+  assert.match(html, /data-hover="skill"/);
 
   // Boss 读条轨道：输出每个读条的起止点，且和读条配对数量一致。
   assert.equal(
@@ -75,7 +81,7 @@ test('每个玩家×技能单独一行，并绘制叠放覆盖/冷却条、施�
   assert.match(html, /class="sk-cover is-support"/);
   assert.match(html, /tl-hover-line/);
 
-  // 备注放在行标题里，不占用行正文。
+  // 备注仍保留在行的无障碍标签里，不占用行正文。
   assert.match(html, /技能描述为 15 秒；地面效果刷新时实际覆盖可能略长。/);
   assert.match(html, /覆盖 18s/);
 });

@@ -310,7 +310,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
     const headerText = `${player.name} · ${player.jobName} · ${skills.length} 技能 / ${casts.length} 次`;
 
     labelRows.push(
-      `<div class="tl-label tl-label-player-head ${roleClass(player.role)}" style="height:${PLAYER_HEAD_H}px" title="${escapeHtml(headerText)}">
+      `<div class="tl-label tl-label-player-head ${roleClass(player.role)}" data-hover="player" data-player-id="${player.id}" style="height:${PLAYER_HEAD_H}px">
         <span class="job-badge ${roleClass(player.role)}">${escapeHtml(player.job)}</span>
         <span class="lane-text">
           <span class="lane-title">${escapeHtml(player.name)}</span>
@@ -320,7 +320,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
     );
 
     trackRows.push(
-      `<div class="tl-lane tl-lane-player-head" style="height:${PLAYER_HEAD_H}px">${
+      `<div class="tl-lane tl-lane-player-head" data-hover="player" data-player-id="${player.id}" style="height:${PLAYER_HEAD_H}px">${
         casts.length
           ? ''
           : '<span class="lane-empty">本场未检测到减伤技能施放</span>'
@@ -336,7 +336,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
       const title = `${player.name}（${player.jobName}）· ${skill.name} · ${subText}${action?.note ? ` · ${action.note}` : ''}`;
 
       labelRows.push(
-        `<div class="tl-label tl-label-skill ${roleClass(player.role)}" style="height:${SKILL_ROW_H}px" title="${escapeHtml(title)}">
+        `<div class="tl-label tl-label-skill ${roleClass(player.role)}" data-hover="skill" data-action-id="${skill.actionId}" data-player-id="${player.id}" style="height:${SKILL_ROW_H}px" aria-label="${escapeHtml(title)}">
           ${gameIcon(skill.icon, skill.name)}
           <span class="lane-text">
             <span class="lane-title">${escapeHtml(skill.name)}</span>
@@ -346,7 +346,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
       );
 
       trackRows.push(
-        `<div class="tl-lane tl-lane-skill ${roleClass(player.role)}" data-action-id="${skill.actionId}" data-player-id="${player.id}" style="height:${SKILL_ROW_H}px;--skill-row-h:${SKILL_ROW_H}px">${skillBarsHtml(skill, pps, duration)}</div>`
+        `<div class="tl-lane tl-lane-skill ${roleClass(player.role)}" data-hover="skill" data-action-id="${skill.actionId}" data-player-id="${player.id}" style="height:${SKILL_ROW_H}px;--skill-row-h:${SKILL_ROW_H}px">${skillBarsHtml(skill, pps, duration)}</div>`
       );
     }
   }
@@ -359,7 +359,7 @@ export function renderTimelineHtml(analysis, gameData, options) {
     </span>
   </div>`;
 
-  const coverLabel = `<div class="tl-label tl-label-cover" style="height:${coverHeight}px" title="团队减伤实际叠层：对 2 名以上队员生效的 Buff，以及 Boss 身上的目标减。">
+  const coverLabel = `<div class="tl-label tl-label-cover" data-hover="team" style="height:${coverHeight}px">
     <span class="lane-icon">${icon('shield', 16)}</span>
     <span class="lane-text">
       <span class="lane-title">团队减伤</span>
@@ -381,38 +381,53 @@ export function renderTimelineHtml(analysis, gameData, options) {
       : '';
 
   return `<div class="tl-frame" style="--tl-label-w:${labelWidth}px;--skill-row-h:${SKILL_ROW_H}px" role="group" aria-label="减伤时间轴">
-    <div class="tl-top">
-      <div class="tl-corner">
-        <span class="tl-corner-title">时间轴</span>
-        <span class="tl-corner-sub">${fmtTime(duration)}</span>
+    <div class="tl-pinned">
+      <div class="tl-top">
+        <div class="tl-corner">
+          <span class="tl-corner-title">时间轴</span>
+          <span class="tl-corner-sub">${fmtTime(duration)}</span>
+        </div>
+        <div class="tl-ruler-view" id="tl-ruler-view">
+          <div class="tl-ruler" style="width:${innerWidth}px">${tickHtml}</div>
+        </div>
       </div>
-      <div class="tl-ruler-view" id="tl-ruler-view">
-        <div class="tl-ruler" style="width:${innerWidth}px">${tickHtml}</div>
+      <div class="tl-main tl-head-main">
+        <div class="tl-labels tl-head-labels">
+          ${phaseLabel}
+          ${bossCastLabel}
+          ${mechLabel}
+          ${coverLabel}
+        </div>
+        <div class="tl-head-tracks-view" id="tl-head-tracks-view">
+          <div class="tl-head-tracks" style="width:${innerWidth}px">
+            <div class="tl-grid" aria-hidden="true">${gridHtml}</div>
+            ${phaseLane}
+            ${bossCastLane}
+            <div class="tl-lane tl-lane-mechanic" style="height:${mechHeight}px">
+              ${mechLines}
+              ${mechButtons}
+            </div>
+            <div class="tl-lane tl-lane-cover" data-hover="team" style="height:${coverHeight}px">
+              ${coverSegments}
+            </div>
+            <div class="tl-hover-line" id="tl-hover-line" hidden></div>
+            ${cursor}
+          </div>
+        </div>
       </div>
     </div>
-    <div class="tl-main">
-      <div class="tl-labels">
-        ${phaseLabel}
-        ${bossCastLabel}
-        ${mechLabel}
-        ${coverLabel}
-        ${labelRows.join('')}
-      </div>
-      <div class="tl-tracks-view" id="tl-tracks-view">
-        <div class="tl-tracks" style="width:${innerWidth}px">
-          <div class="tl-grid" aria-hidden="true">${gridHtml}</div>
-          ${phaseLane}
-          ${bossCastLane}
-          <div class="tl-lane tl-lane-mechanic" style="height:${mechHeight}px">
-            ${mechLines}
-            ${mechButtons}
+    <div class="tl-body" id="tl-body">
+      <div class="tl-main tl-body-main">
+        <div class="tl-labels tl-body-labels">
+          ${labelRows.join('')}
+        </div>
+        <div class="tl-tracks-view" id="tl-tracks-view">
+          <div class="tl-tracks" style="width:${innerWidth}px">
+            <div class="tl-grid" aria-hidden="true">${gridHtml}</div>
+            ${trackRows.join('')}
+            <div class="tl-hover-line" id="tl-hover-line-body" hidden></div>
+            ${cursor}
           </div>
-          <div class="tl-lane tl-lane-cover" style="height:${coverHeight}px">
-            ${coverSegments}
-          </div>
-          ${trackRows.join('')}
-          <div class="tl-hover-line" id="tl-hover-line" hidden></div>
-          ${cursor}
         </div>
       </div>
     </div>

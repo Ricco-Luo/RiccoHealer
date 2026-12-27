@@ -24,6 +24,7 @@ export const EVENT_DATA_TYPES = [
   },
   { key: 'buffs', dataType: 'Buffs', label: '增益状态', preRollMs: 30000 },
   { key: 'debuffs', dataType: 'Debuffs', label: '减益状态', preRollMs: 30000 },
+  { key: 'healing', dataType: 'Healing', label: '治疗事件', preRollMs: 0 },
   {
     key: 'combatantInfo',
     dataType: 'CombatantInfo',
@@ -283,12 +284,13 @@ export class FFLogsClient {
               }
             }
             masterData(translate: false) {
-              actors(type: "Player") {
+              actors {
                 id
                 name
                 type
                 subType
                 server
+                petOwner
               }
               abilities {
                 gameID
@@ -344,6 +346,7 @@ export class FFLogsClient {
         type: actor.type || 'Player',
         subType: actor.subType || '',
         server: actor.server || '',
+        petOwner: actor.petOwner != null ? Number(actor.petOwner) : null,
       })),
       abilities: (report.masterData?.abilities || []).map((ability) => ({
         gameID: Number(ability.gameID),
@@ -433,6 +436,7 @@ export class FFLogsClient {
       enemyCasts: [],
       buffs: [],
       debuffs: [],
+      healing: [],
       combatantInfo: [],
     };
 

@@ -11,6 +11,7 @@ import { parseReportUrl, FFLogsClient } from './fflogs.js';
 import { analyzeFight, collectActiveEffects } from './analyze.js';
 import { buildDemoRaw } from './demo.js';
 import { renderTimelineHtml, TL_PAD, TL_RIGHT_TAIL } from './timeline.js';
+import { resourcesAt } from './resources.js';
 import {
   clamp,
   debounce,
@@ -333,7 +334,7 @@ function topbarHtml() {
 function footerHtml() {
   return `<footer class="site-footer">
     <div class="footer-inner">
-      <p>RiccoHealer v0.6.0 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
+      <p>RiccoHealer v0.7.0 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
       <p class="footer-links">
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener noreferrer">使用说明</a>
@@ -354,7 +355,7 @@ function renderLanding() {
         <div class="hero-copy">
           <p class="kicker"><span class="kicker-dot" aria-hidden="true"></span>FFXIV · FF LOGS REVIEW</p>
           <h1>把一场战报，<br>读成清晰的<span class="text-gradient">减伤时间轴</span>。</h1>
-          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 读条、分P与伤害机制、团队减伤覆盖与每位玩家的技能轨道；点击技能查看逐人状态减伤、技能前后血量与盾量。</p>
+          <p class="lead">导入 FF Logs 链接，自动汇总 Boss 读条、分P与伤害机制、团队减伤覆盖与每位玩家的技能轨道；点击机制查看逐人状态减伤、技能前后血量与盾量，悬停玩家行看职业资源。</p>
           <ul class="hero-points">
             <li>${icon('timeline', 17)}<span>Boss 读条、分P、机制与技能覆盖同屏</span></li>
             <li>${icon('clock', 17)}<span>按战报等级应用 CD、减伤与持续时间</span></li>
@@ -414,7 +415,7 @@ function renderLanding() {
         <article class="feature-card card">
           <div class="feature-icon feature-icon-rose">${icon('users', 21)}</div>
           <h3>逐人复盘</h3>
-          <p>每位玩家的每个技能各占一行，方形图标为行高减 2px 并盖在施放起点，覆盖叠在冷却底条上；悬停时间轴还能看到实时覆盖人数与效果。</p>
+          <p>每位玩家的每个技能各占一行，方形图标为行高减 2px 并盖在施放起点，覆盖叠在冷却底条上；页面滚动到玩家技能区时，阶段 / 读条 / 机制 / 团队减伤固定在导航栏下方。</p>
         </article>
       </section>
     </main>
@@ -793,9 +794,9 @@ function renderReview() {
           </div>
           <div id="timeline-mount" class="timeline-mount"></div>
           <div class="timeline-foot">
-            <span class="foot-hint foot-hint-hover">${icon('info', 14)} 悬停查看该时刻生效的减伤；点击机制或 Boss 读条查看逐人血量、盾量与减伤</span>
+            <span class="foot-hint foot-hint-hover">${icon('info', 14)} 悬停团队减伤行看生效减伤，悬停玩家行看职业资源，悬停技能行看技能详情</span>
             <span class="foot-hint foot-hint-touch">${icon('info', 14)} 每个技能一行；点按机制或 Boss 读条查看逐人血量、盾量与减伤</span>
-            <span class="tl-legend" aria-hidden="true" title="Boss 读条按 begincast → cast 配对；技能行方形图标盖在施放起点，技能数据的基础时长绘制覆盖内条与冷却底条（青绿 / 琥珀 = 覆盖 / 持续，蓝色 = 冷却）；顶部团队减伤与悬浮读数按实际 Buff / Debuff 事件计算。">
+            <span class="tl-legend" aria-hidden="true" title="Boss 读条按 begincast → cast 配对；技能行方形图标盖在施放起点，技能数据的基础时长绘制覆盖内条与冷却底条（青绿 / 琥珀 = 覆盖 / 持续，蓝色 = 冷却）；顶部团队减伤的悬浮读数按实际 Buff / Debuff 事件计算，玩家行资源按施法 / 状态事件模拟。">
               <span><i class="lg lg-mech"></i>机制伤害</span>
               <span><i class="lg lg-cover"></i>实际团队减伤</span>
               <span><i class="lg lg-skill-cover"></i>技能覆盖</span>
@@ -885,7 +886,9 @@ function mountTimeline({ preserveScroll = false, centerTime = null } = {}) {
   );
 
   const tracksView = document.getElementById('tl-tracks-view');
+  const headTracksView = document.getElementById('tl-head-tracks-view');
   const rulerView = document.getElementById('tl-ruler-view');
+  const frame = mount.querySelector('.tl-frame');
   if (!tracksView) return;
 
   if (centerTime !== null) {
@@ -900,12 +903,15 @@ function mountTimeline({ preserveScroll = false, centerTime = null } = {}) {
 
   const syncScroll = () => {
     if (rulerView) rulerView.scrollLeft = tracksView.scrollLeft;
+    if (headTracksView) headTracksView.scrollLeft = tracksView.scrollLeft;
     state.timelineScroll = tracksView.scrollLeft;
     hideTimelineHover();
   };
   tracksView.addEventListener('scroll', syncScroll, { passive: true });
-  tracksView.addEventListener('mousemove', scheduleTimelineHover);
-  tracksView.addEventListener('mouseleave', hideTimelineHover);
+  if (frame) {
+    frame.addEventListener('mousemove', scheduleTimelineHover);
+    frame.addEventListener('mouseleave', hideTimelineHover);
+  }
   syncScroll();
   updateZoomControls();
 }
@@ -916,12 +922,15 @@ function hideTimelineHover() {
     hoverRaf = 0;
   }
   lastHoverPoint = null;
-  const line = document.getElementById('tl-hover-line');
-  if (line) line.hidden = true;
+  for (const id of ['tl-hover-line', 'tl-hover-line-body']) {
+    const line = document.getElementById(id);
+    if (line) line.hidden = true;
+  }
   const tip = document.getElementById('timeline-hover-tip');
   if (tip) {
     tip.hidden = true;
     tip.innerHTML = '';
+    tip.classList.remove('is-resource', 'is-skill', 'is-team');
   }
 }
 
@@ -935,7 +944,7 @@ function scheduleTimelineHover(event) {
   });
 }
 
-function timelineHoverHtml(time, effects, partySize, partyById) {
+function timelineHoverHtml(time, effects, partySize, partyById, contextNote = '') {
   const visible = effects.slice(0, 12);
   const rows = visible
     .map((effect) => {
@@ -973,12 +982,198 @@ function timelineHoverHtml(time, effects, partySize, partyById) {
   const countText = effects.length
     ? `${effects.length} 个实际生效效果`
     : '无减伤生效';
+  const countLabel = `${contextNote ? `${contextNote} · ` : ''}${countText}`;
   return `<div class="tl-hover-head">
       <strong>${fmtTime(time)}</strong>
-      <span>${countText}</span>
+      <span>${escapeHtml(countLabel)}</span>
     </div>
     <div class="tl-hover-list">${rows}${empty}</div>
     ${remaining}`;
+}
+
+function skillHoverHtml(player, action, time, contextNote = '') {
+  const name = action?.name || '未知技能';
+  const coverage = action?.coverage !== false;
+  const duration = Number(action?.duration) || 0;
+  const cooldown = Number(action?.cooldown) || 0;
+  const allCasts = (state.analysis?.casts || [])
+    .filter(
+      (cast) => cast.sourceId === player.id && cast.abilityId === action?.id
+    )
+    .sort((a, b) => a.time - b.time);
+  const casts = allCasts.filter((cast) => cast.time <= time + 1e-6);
+  const latest = casts[casts.length - 1];
+  const coverageEnd = latest ? latest.time + duration : null;
+  const cooldownEnd = latest ? latest.time + cooldown : null;
+
+  let stateLabel = '此刻尚未施放';
+  let stateClass = 'is-idle';
+  if (latest) {
+    if (duration > 0 && time <= coverageEnd) {
+      stateLabel = `${coverage ? '覆盖中' : '持续中'} · 剩余 ${fmtSeconds(coverageEnd - time)}`;
+      stateClass = 'is-active';
+    } else if (cooldown > 0 && time <= cooldownEnd) {
+      stateLabel = `冷却中 · 剩余 ${fmtSeconds(cooldownEnd - time)}`;
+      stateClass = 'is-cd';
+    } else {
+      stateLabel = '已转好 / 可用';
+      stateClass = 'is-ready';
+    }
+  }
+
+  const latestHtml = latest
+    ? `<div class="tl-skill-recent">
+        <span>最近施放 ${fmtTime(latest.time)}</span>
+        <span>${duration > 0 ? `至 ${fmtTime(coverageEnd)}` : ''}${duration > 0 && cooldown > 0 ? ' · ' : ''}${cooldown > 0 ? `CD 至 ${fmtTime(cooldownEnd)}` : ''}</span>
+      </div>`
+    : '';
+
+  const noteHtml = action?.note
+    ? `<p class="tl-skill-note">${escapeHtml(action.note)}</p>`
+    : '';
+
+  return `<div class="tl-hover-head">
+      <strong>${fmtTime(time)}</strong>
+      <span>${escapeHtml(`${contextNote ? `${contextNote} · ` : ''}技能详情`)}</span>
+    </div>
+    <div class="tl-skill-head">
+      <span class="tl-skill-icon">${gameIcon(action?.icon, name)}</span>
+      <div class="tl-skill-title">
+        <strong>${escapeHtml(name)}</strong>
+        <span>${escapeHtml(player.name)} · ${escapeHtml(player.jobName)}</span>
+      </div>
+      <span class="job-badge ${roleClass(player.role)}">${escapeHtml(player.job)}</span>
+    </div>
+    <div class="tl-skill-grid">
+      <div class="tl-skill-metric">
+        <span>${coverage ? '覆盖' : '持续'}</span>
+        <strong>${fmtSeconds(duration)}</strong>
+      </div>
+      <div class="tl-skill-metric">
+        <span>冷却</span>
+        <strong>${fmtSeconds(cooldown)}</strong>
+      </div>
+      <div class="tl-skill-metric">
+        <span>本场施放</span>
+        <strong>${allCasts.length} 次</strong>
+      </div>
+    </div>
+    <div class="tl-skill-state ${stateClass}">${escapeHtml(stateLabel)}</div>
+    ${latestHtml}
+    ${noteHtml}`;
+}
+
+function playerHoverHtml(player, time, contextNote = '') {
+  const snapshot = resourcesAt(state.analysis?.resources, player.id, time);
+  const gaugeHtml = snapshot.gauges
+    .map((gauge) => {
+      const max = Number(gauge.max) > 0 ? Number(gauge.max) : 0;
+      const value = Number.isFinite(Number(gauge.value))
+        ? Math.max(0, Number(gauge.value))
+        : null;
+      const percent =
+        value != null && max > 0
+          ? Math.max(0, Math.min(100, (value / max) * 100))
+          : 0;
+      const valueText =
+        value == null ? '—' : max > 0 ? `${value}/${max}` : String(value);
+      return `<div class="tl-resource-row">
+        <span class="tl-resource-name">${escapeHtml(gauge.name)}</span>
+        <span class="tl-resource-value">${escapeHtml(valueText)}</span>
+        <span class="tl-resource-bar" aria-hidden="true"><i style="width:${percent}%"></i></span>
+      </div>`;
+    })
+    .join('');
+
+  const chipsHtml = snapshot.statuses
+    .map(
+      (status) => `<span class="tl-resource-chip" title="${escapeHtml(
+        status.fullName || status.name
+      )}">${gameIcon(status.icon, status.name)}<span>${escapeHtml(
+        status.name
+      )}</span></span>`
+    )
+    .join('');
+  const cardsHtml = (snapshot.cards || [])
+    .map((card) => {
+      const label = card.filled ? card.name : '空';
+      return `<span class="tl-resource-chip${card.filled ? '' : ' is-empty'}" title="${escapeHtml(
+        `${card.label}${card.filled ? ` · ${card.fullName}` : ''}`
+      )}">${card.filled ? gameIcon(card.icon, card.name) : ''}<span>${escapeHtml(
+        `${card.label} · ${label}`
+      )}</span></span>`;
+    })
+    .join('');
+
+  const sections = [];
+  if (snapshot.gauges.length) {
+    sections.push(`<section class="tl-resource-section">
+      <div class="tl-resource-section-head">
+        <span>量谱</span>
+        <small>按技能模拟</small>
+      </div>
+      <div class="tl-resource-list">${gaugeHtml}</div>
+    </section>`);
+  }
+  if (snapshot.cards?.length) {
+    sections.push(`<section class="tl-resource-section">
+      <div class="tl-resource-section-head">
+        <span>奥秘卡</span>
+        <small>按抽卡 / 出卡模拟</small>
+      </div>
+      <div class="tl-resource-chips">${cardsHtml}</div>
+    </section>`);
+  }
+  if (snapshot.statuses.length) {
+    sections.push(`<section class="tl-resource-section">
+      <div class="tl-resource-section-head">
+        <span>资源状态</span>
+        <small>来自 FF Logs 状态</small>
+      </div>
+      <div class="tl-resource-chips">${chipsHtml}</div>
+    </section>`);
+  }
+
+  const unsupported =
+    !snapshot.gauges.length && !snapshot.cards?.length && !snapshot.statuses.length;
+  const note = unsupported
+    ? '该职业的资源模拟暂未覆盖；FF Logs 也不会返回队友的精确量谱。'
+    : player.job === 'AST'
+      ? '奥秘卡按抽卡 / 出卡技能模拟；初始手牌为近似值。'
+      : '量谱来自施法 / 治疗事件模拟；FF Logs 也不会返回队友的精确量谱。';
+
+  return `<div class="tl-hover-head">
+      <strong>${fmtTime(time)}</strong>
+      <span>${escapeHtml(`${contextNote ? `${contextNote} · ` : ''}职业资源`)}</span>
+    </div>
+    <div class="tl-skill-head">
+      <span class="job-badge ${roleClass(player.role)}">${escapeHtml(player.job)}</span>
+      <div class="tl-skill-title">
+        <strong>${escapeHtml(player.name)}</strong>
+        <span>${escapeHtml(player.jobName)}</span>
+      </div>
+    </div>
+    ${sections.join('')}
+    ${unsupported ? '<div class="tl-hover-empty">当前没有可显示的资源。</div>' : ''}
+    <p class="tl-resource-note">${escapeHtml(note)}</p>`;
+}
+
+function timelineAnchorTime() {
+  const pps = state.zoom.pps || state.fitPps;
+  const tracksView = document.getElementById('tl-tracks-view');
+  if (state.selection != null) {
+    const mechanic = state.analysis?.mechanics?.[state.selection];
+    if (mechanic) return { time: mechanic.time, note: '选中机制' };
+  }
+  if (state.bossCastSelection != null) {
+    const bossCast = state.analysis?.bossCasts?.[state.bossCastSelection];
+    if (bossCast) return { time: bossCast.end, note: '选中读条' };
+  }
+  const center = tracksView && pps > 0
+    ? (tracksView.scrollLeft + tracksView.clientWidth / 2 - TL_PAD) / pps
+    : 0;
+  const duration = Math.max(0, Number(state.analysis?.meta?.duration) || 0);
+  return { time: clamp(center, 0, duration), note: '时间轴中心' };
 }
 
 function updateTimelineHover(point) {
@@ -986,50 +1181,101 @@ function updateTimelineHover(point) {
     hideTimelineHover();
     return;
   }
-  const tracksView = document.getElementById('tl-tracks-view');
-  const line = document.getElementById('tl-hover-line');
   const tip = document.getElementById('timeline-hover-tip');
-  if (!tracksView || !line || !tip) return;
+  if (!tip) return;
 
   const pps = state.zoom.pps || state.fitPps;
-  if (!(pps > 0)) return;
-  const rect = tracksView.getBoundingClientRect();
-  if (
-    point.clientX < rect.left ||
-    point.clientX > rect.right ||
-    point.clientY < rect.top ||
-    point.clientY > rect.bottom
-  ) {
+  if (!(pps > 0)) {
     hideTimelineHover();
     return;
   }
 
+  const element = document.elementFromPoint(point.clientX, point.clientY);
+  const row = element?.closest?.('[data-hover]');
+  if (!row || !element.closest('.tl-frame')) {
+    hideTimelineHover();
+    return;
+  }
+
+  const kind = row.dataset.hover;
+  const trackView = row.closest('.tl-head-tracks-view, .tl-tracks-view');
   const duration = state.analysis.meta.duration;
-  const contentX = point.clientX - rect.left + tracksView.scrollLeft;
-  const time = (contentX - TL_PAD) / pps;
-  if (time < 0 || time > duration) {
+  let time;
+  let contextNote = '';
+
+  if (trackView) {
+    const rect = trackView.getBoundingClientRect();
+    const contentX = point.clientX - rect.left + trackView.scrollLeft;
+    time = (contentX - TL_PAD) / pps;
+    if (time < 0 || time > duration) {
+      hideTimelineHover();
+      return;
+    }
+  } else {
+    const anchor = timelineAnchorTime();
+    time = anchor.time;
+    contextNote = anchor.note;
+  }
+  if (!Number.isFinite(time)) {
     hideTimelineHover();
     return;
   }
 
-  const partyIds = new Set(state.analysis.party.map((player) => player.id));
   const partyById = new Map(
     state.analysis.party.map((player) => [player.id, player])
   );
-  const effects = collectActiveEffects(
-    state.analysis.statusIntervals || [],
-    partyIds,
-    time
-  );
+  const playerId = Number(row.dataset.playerId);
+  const player = partyById.get(playerId);
+  const actionId = Number(row.dataset.actionId);
+  const analysisGameData = state.analysis.gameData || state.gameData;
+  let html = '';
+  let tipClass = '';
 
-  line.hidden = false;
-  line.style.left = `${TL_PAD + time * pps}px`;
-  tip.innerHTML = timelineHoverHtml(
-    time,
-    effects,
-    partyIds.size,
-    partyById
-  );
+  if (kind === 'team') {
+    const partyIds = new Set(partyById.keys());
+    const effects = collectActiveEffects(
+      state.analysis.statusIntervals || [],
+      partyIds,
+      time
+    );
+    html = timelineHoverHtml(
+      time,
+      effects,
+      partyIds.size,
+      partyById,
+      contextNote
+    );
+    tipClass = 'is-team';
+  } else if (kind === 'player') {
+    if (!player) {
+      hideTimelineHover();
+      return;
+    }
+    html = playerHoverHtml(player, time, contextNote);
+    tipClass = 'is-resource';
+  } else if (kind === 'skill') {
+    const action = analysisGameData?.actionsById?.get(actionId);
+    if (!player || !action) {
+      hideTimelineHover();
+      return;
+    }
+    html = skillHoverHtml(player, action, time, contextNote);
+    tipClass = 'is-skill';
+  } else {
+    hideTimelineHover();
+    return;
+  }
+
+  for (const id of ['tl-hover-line', 'tl-hover-line-body']) {
+    const line = document.getElementById(id);
+    if (!line) continue;
+    line.hidden = false;
+    line.style.left = `${TL_PAD + time * pps}px`;
+  }
+
+  tip.classList.remove('is-resource', 'is-skill', 'is-team');
+  if (tipClass) tip.classList.add(tipClass);
+  tip.innerHTML = html;
   tip.hidden = false;
 
   const offset = 18;
@@ -1158,7 +1404,10 @@ function detailOverviewHtml(analysis) {
         <li>时间轴顶部会同步 FF Logs 的分P（阶段切换点与阶段名称）。Boss 读条轨道显示读条类技能的开始与生效时间，也可点击：关联到命中玩家伤害事件时打开机制详情，否则打开读条详情。</li>
         <li>技能行左侧图标与条形上的图标同为行高减 2px 的方形，条形上的图标盖在每次施放条形的起点。</li>
         <li>点击机制后，右侧按命中玩家列出状态减伤、技能前后血量与盾量；血量 / 盾量来自 FF Logs 资源快照，技能前数值由技能后快照加回本次伤害与盾吸收得到。</li>
-        <li>悬停时间轴任意位置可查看该时刻实际生效的减伤与覆盖人数；技能行条形按战报等级对应数据绘制覆盖 / 持续与冷却时间。</li>
+        <li>悬停团队减伤行查看该时刻实际生效的减伤与覆盖人数；悬停玩家名行查看职业资源，悬停技能行查看技能详情与当前覆盖 / 冷却状态。</li>
+        <li>页面滚动到玩家技能区时，顶部战斗阶段、Boss 读条、机制伤害、团队减伤固定在导航栏下方，不会随表格滚走。</li>
+        <li>职业资源模拟目前覆盖学者（以太超流 / 异想以太）、白魔（治疗百合 / 血百合）、占星（卡牌 / 王冠）、贤者（蛇胆）与骑士（忠义值）；其他职业会显示未覆盖提示。</li>
+        <li>技能行条形按战报等级对应数据绘制覆盖 / 持续与冷却时间。</li>
         <li>Boss 身上的玩家减益（如雪仇、牵制、昏乱）会算作全体覆盖。</li>
         <li>实际减伤率 =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收。</li>
         <li>自动攻击与 DoT 默认不计入机制。</li>

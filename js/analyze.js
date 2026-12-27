@@ -7,6 +7,7 @@
    ========================================================= */
 
 import { DEFAULT_LEVEL, resolveGameDataForLevel } from './data.js';
+import { buildResources } from './resources.js';
 
 export const STATUS_OFFSET = 1_000_000;
 export const DEFAULT_WINDOW_MS = 900;
@@ -1080,6 +1081,7 @@ export function analyzeFight(raw, gameData, options = {}) {
   const partyIds = new Set(party.map((player) => player.id));
   const meta = buildMeta(raw);
   const phases = buildFightPhases(raw, meta.duration);
+  const resources = buildResources(raw, party, levelGameData);
 
   // 状态区间
   const intervals = buildStatusIntervals(raw, levelGameData, partyIds);
@@ -1162,6 +1164,7 @@ export function analyzeFight(raw, gameData, options = {}) {
     meta,
     party,
     phases,
+    resources,
     mechanics,
     casts,
     bossCasts,
