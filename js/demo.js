@@ -305,6 +305,14 @@ export function buildDemoRaw(gameData) {
   for (let time = 5; time < FIGHT_DURATION; time += 5) {
     castEvent(RICCO, time, 7, BOSS_ID); // 骑士普通攻击，每击 +5 忠义值
   }
+  castEvent(MIRA, 10, 31, BOSS_ID); // 重劈（连击起手）
+  castEvent(MIRA, 12, 37, BOSS_ID); // 凶残裂：连击 +10 兽魂
+  castEvent(MIRA, 14, 42, BOSS_ID); // 暴风斩：连击 +20 兽魂
+  castEvent(MIRA, 18, 52, MIRA); // 战嚎：+50 兽魂
+  castEvent(MIRA, 21, 3549, BOSS_ID); // 裂石飞环：-50 兽魂
+  castEvent(MIRA, 70, 52, MIRA); // 战嚎
+  castEvent(MIRA, 72, 3549, BOSS_ID); // 裂石飞环
+
   castEvent(YUKI, 10, 16535, BOSS_ID); // 苦难之心：消耗 3 层血百合
   castEvent(YUKI, 20, 16531, RICCO); // 安慰之心：治疗百合 -1，血百合 +1
   castEvent(YUKI, 60, 16534, YUKI); // 狂喜之心

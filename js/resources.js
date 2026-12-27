@@ -1,14 +1,18 @@
 /* =========================================================
    玩家职业资源模拟
    - FF Logs 的量谱事件只记录上传者，队友量谱需要从施法 / 状态事件推导
-   - 当前覆盖：学者（以太超流 / 异想以太）、骑士（忠义值）、
-     白魔（治疗百合 / 血百合）、贤者（蛇胆）、占星（三张卡 + 王冠）
+   - 当前覆盖：学者（以太超流 / 异想以太）、白魔（治疗百合 / 血百合）、
+     占星（三张卡 + 王冠）、贤者（蛇胆），以及骑士（忠义值）、
+     战士（兽魂）、暗黑骑士（暗血）、绝枪战士（弹药）
    - 其他职业后续继续补充；未知职业返回空资源
    ========================================================= */
 
 export const STATUS_OFFSET = 1_000_000;
 
 const AUTO_ATTACK_ID = 7;
+const COMBO_WINDOW_SECONDS = 30;
+const PATCH_7_1_START_MS = 1_731_369_600_000;
+const PATCH_7_4_START_MS = 1_765_872_000_000;
 
 const SCH = {
   aetherflow: 166,
@@ -39,13 +43,79 @@ const WHM = {
   misery: 16535,
   lilySpenders: new Set([16531, 16534]),
   lilyInterval: 20,
-  patch74Ms: 1_765_872_000_000,
 };
 
 const SGE = {
   addersgallSpenders: new Set([24296, 24299, 24298, 24303]),
   rhizomata: 24309,
   interval: 20,
+};
+
+const WAR = {
+  combo: new Map([
+    [31, { start: true }],
+    [37, { from: 31 }],
+    [42, { from: 37, end: true }],
+    [45, { from: 37, end: true }],
+    [41, { start: true }],
+    [16462, { from: 41, end: true }],
+  ]),
+  gains: new Map([
+    [37, 10],
+    [42, 20],
+    [45, 10],
+    [16462, 20],
+  ]),
+  infuriate: 52,
+  spenders: new Set([3549, 3550, 16463, 16465]),
+  innerReleaseStatus: 1177,
+  max: 100,
+};
+
+const DRK = {
+  combo: new Map([
+    [3617, { start: true }],
+    [3623, { from: 3617 }],
+    [3632, { from: 3623, end: true }],
+    [3621, { start: true }],
+    [16468, { from: 3621, end: true }],
+  ]),
+  gains: new Map([
+    [3632, 20],
+    [16468, 20],
+  ]),
+  spenders: new Set([7391, 7392]),
+  bloodWeaponStatus: 742,
+  deliriumStatus: 3836,
+  onGcd: new Set([
+    3617, 3623, 3621, 3624, 3632, 16468, 7392, 7391, 36928, 36929, 36930,
+    36931, 36932,
+  ]),
+  max: 100,
+};
+
+const GNB = {
+  combo: new Map([
+    [16137, { start: true }],
+    [16139, { from: 16137 }],
+    [16145, { from: 16139, end: true }],
+    [16141, { start: true }],
+    [16149, { from: 16141, end: true }],
+  ]),
+  gains: new Map([
+    [16145, 1],
+    [16149, 1],
+  ]),
+  spenders: new Map([
+    [16162, 1],
+    [16163, 1],
+    [16146, 1],
+  ]),
+  doubleDown: 25760,
+  bloodfest: 16164,
+  bloodfestStatus: 5051,
+  max: 3,
+  bloodfestMax: 6,
 };
 
 const AST_CARDS = new Map([
@@ -192,7 +262,13 @@ function buildBuffIntervals(raw, statusIds) {
       if (!open.has(key)) {
         open.set(key, { statusId, targetId, start: time });
       }
-    } else if (type === 'removebuff' || type === 'removebuffstack') {
+    } else if (type === 'removebuffstack') {
+      // FF Logs 会把层数减少回报为 removebuffstack；状态本身仍然存在。
+      // 对资源判定来说，把它当作 apply 事件而不是 remove 事件。
+      if (!open.has(key)) {
+        open.set(key, { statusId, targetId, start: time });
+      }
+    } else if (type === 'removebuff') {
       close(key, time);
     }
   }
@@ -210,6 +286,64 @@ function isInIntervals(intervals, targetId, time) {
       interval.start <= time + 1e-6 &&
       interval.end > time + 1e-6
   );
+}
+
+function reportStartTime(raw) {
+  return Number(raw.report?.startTime) || 0;
+}
+
+function isBeforePatch74(raw) {
+  const start = reportStartTime(raw);
+  return start > 0 && start < PATCH_7_4_START_MS;
+}
+
+function clampValue(value, max) {
+  return Math.max(0, Math.min(max, value));
+}
+
+/**
+ * 复刻 xivanalysis 的 combo 链：只跟踪有 combo 定义的 GCD，其他 GCD 不打断连击。
+ * 返回值只表示这次施放是否构成了连击；起手式也算成功，但调用方不会给起手式加资源。
+ */
+function createComboTracker(combo) {
+  let lastAction = null;
+  let lastTime = -Infinity;
+
+  return (actionId, time) => {
+    const entry = combo.get(actionId);
+    if (!entry) return false;
+
+    if (entry.start) {
+      lastAction = actionId;
+      lastTime = time;
+      return true;
+    }
+
+    const inWindow = time - lastTime <= COMBO_WINDOW_SECONDS + 1e-6;
+    const success = inWindow && lastAction === entry.from;
+    if (!success) {
+      lastAction = null;
+      lastTime = time;
+      return false;
+    }
+
+    if (entry.end) {
+      lastAction = null;
+    } else {
+      lastAction = actionId;
+    }
+    lastTime = time;
+    return true;
+  };
+}
+
+function recordValue(points, time, value) {
+  const last = points[points.length - 1];
+  if (last.time === time) {
+    last.value = value;
+  } else if (last.value !== value) {
+    points.push({ time, value });
+  }
 }
 
 function generateAetherflow(raw, duration) {
@@ -330,9 +464,190 @@ function generateOath(raw, duration) {
   return makePoints(0, points);
 }
 
+function generateWarBeast(raw, playerId, duration) {
+  const combo = createComboTracker(WAR.combo);
+  const innerRelease = buildBuffIntervals(raw, [WAR.innerReleaseStatus]).get(
+    WAR.innerReleaseStatus
+  );
+  let value = 0;
+  const points = [];
+  const change = (time, amount) => {
+    if (time < 0 || time > duration) return;
+    const next = clampValue(value + amount, WAR.max);
+    if (next !== value || !points.length) {
+      value = next;
+      points.push({ time, value });
+    }
+  };
+
+  for (const event of sortedEvents(raw.events?.casts)) {
+    if (String(event.type) !== 'cast') continue;
+    const id = Number(event.abilityGameID);
+    const time = fightTime(raw, event.timestamp);
+    const comboSuccess = combo(id, time);
+
+    if (comboSuccess && WAR.gains.has(id)) {
+      change(time, WAR.gains.get(id));
+    } else if (id === WAR.infuriate) {
+      change(time, 50);
+    } else if (
+      WAR.spenders.has(id) &&
+      !isInIntervals(innerRelease, playerId, time)
+    ) {
+      change(time, -50);
+    }
+  }
+
+  return makePoints(0, points);
+}
+
+function generateDrkBlood(raw, playerId, duration) {
+  const combo = createComboTracker(DRK.combo);
+  const bloodWeapon = buildBuffIntervals(raw, [DRK.bloodWeaponStatus]).get(
+    DRK.bloodWeaponStatus
+  );
+  const delirium = buildBuffIntervals(raw, [DRK.deliriumStatus]).get(
+    DRK.deliriumStatus
+  );
+  let value = 0;
+  const points = [];
+  const change = (time, amount) => {
+    if (time < 0 || time > duration) return;
+    const next = clampValue(value + amount, DRK.max);
+    if (next !== value || !points.length) {
+      value = next;
+      points.push({ time, value });
+    }
+  };
+
+  for (const event of sortedEvents(raw.events?.casts)) {
+    if (String(event.type) !== 'cast') continue;
+    const id = Number(event.abilityGameID);
+    const time = fightTime(raw, event.timestamp);
+    const comboSuccess = combo(id, time);
+
+    if (
+      DRK.spenders.has(id) &&
+      !isInIntervals(delirium, playerId, time)
+    ) {
+      change(time, -50);
+    }
+    if (comboSuccess && DRK.gains.has(id)) {
+      change(time, DRK.gains.get(id));
+    }
+    // 目前用 GCD 施法次数近似嗜血（Blood Weapon）的命中增加暗血；不读取 DamageDone。
+    if (DRK.onGcd.has(id) && isInIntervals(bloodWeapon, playerId, time)) {
+      change(time, 10);
+    }
+  }
+
+  return makePoints(0, points);
+}
+
+function generateGnbAmmo(raw, playerId, duration) {
+  const before74 = isBeforePatch74(raw);
+  const reportStart = reportStartTime(raw);
+  const doubleDownCost =
+    reportStart >= PATCH_7_1_START_MS && reportStart < PATCH_7_4_START_MS
+      ? 1
+      : 2;
+  const combo = createComboTracker(GNB.combo);
+  const events = [];
+
+  for (const event of sortedEvents(raw.events?.casts)) {
+    if (String(event.type) !== 'cast') continue;
+    events.push({
+      order: 0,
+      type: 'cast',
+      time: fightTime(raw, event.timestamp),
+      id: Number(event.abilityGameID),
+    });
+  }
+
+  // 7.4 起血壤（Bloodfest）不再由动作直接 +3，而是通过同名状态把上限提升到 6 并 +3。
+  if (!before74) {
+    for (const event of sortedEvents(raw.events?.buffs)) {
+      if (buffStatusId(event) !== GNB.bloodfestStatus) continue;
+      if (Number(event.targetID) !== playerId) continue;
+      const type = String(event.type);
+      if (type === 'applybuff') {
+        events.push({
+          order: 1,
+          type: 'buff',
+          time: fightTime(raw, event.timestamp),
+          apply: true,
+        });
+      } else if (type === 'removebuff') {
+        events.push({
+          order: 1,
+          type: 'buff',
+          time: fightTime(raw, event.timestamp),
+          apply: false,
+        });
+      }
+    }
+  }
+
+  events.sort((a, b) => a.time - b.time || a.order - b.order);
+
+  let ammo = 0;
+  let max = GNB.max;
+  const ammoPoints = [{ time: 0, value: 0 }];
+  const maxPoints = [{ time: 0, value: GNB.max }];
+  const record = (points, time, value) => {
+    if (time > duration) return;
+    recordValue(points, time, value);
+  };
+  const setAmmo = (time, next) => {
+    const clamped = clampValue(next, max);
+    if (clamped !== ammo) {
+      ammo = clamped;
+      record(ammoPoints, time, ammo);
+    }
+  };
+
+  for (const event of events) {
+    if (event.type === 'buff') {
+      if (event.apply) {
+        if (max !== GNB.bloodfestMax) {
+          max = GNB.bloodfestMax;
+          record(maxPoints, event.time, max);
+        }
+        setAmmo(event.time, ammo + 3);
+      } else {
+        if (max !== GNB.max) {
+          max = GNB.max;
+          record(maxPoints, event.time, max);
+        }
+        setAmmo(event.time, ammo);
+      }
+      continue;
+    }
+
+    const id = event.id;
+    const comboSuccess = combo(id, event.time);
+
+    if (id === GNB.bloodfest && before74) {
+      setAmmo(event.time, ammo + 3);
+    } else if (GNB.spenders.has(id)) {
+      setAmmo(event.time, ammo - GNB.spenders.get(id));
+    } else if (id === GNB.doubleDown) {
+      setAmmo(event.time, ammo - doubleDownCost);
+    }
+
+    if (comboSuccess && GNB.gains.has(id)) {
+      setAmmo(event.time, ammo + GNB.gains.get(id));
+    }
+  }
+
+  return {
+    points: makePoints(0, ammoPoints),
+    maxPoints: makePoints(GNB.max, maxPoints),
+  };
+}
+
 function generateWhmLilies(raw, duration) {
-  const reportStart = Number(raw.report?.startTime) || 0;
-  const before74 = reportStart > 0 && reportStart < WHM.patch74Ms;
+  const before74 = isBeforePatch74(raw);
   let lily = before74 ? 0 : 3;
   let blood = before74 ? 0 : 3;
   let timerEnd = before74 ? WHM.lilyInterval : null;
@@ -604,6 +919,32 @@ export function buildResources(raw, party, gameData) {
         max: 100,
         points: generateOath(ownRaw, duration),
       });
+    } else if (player.job === 'WAR') {
+      entry.gauges.push({
+        id: 'war-beast',
+        name: '兽魂',
+        unit: 'number',
+        max: WAR.max,
+        points: generateWarBeast(ownRaw, player.id, duration),
+      });
+    } else if (player.job === 'DRK') {
+      entry.gauges.push({
+        id: 'drk-blood',
+        name: '暗血',
+        unit: 'number',
+        max: DRK.max,
+        points: generateDrkBlood(ownRaw, player.id, duration),
+      });
+    } else if (player.job === 'GNB') {
+      const gnb = generateGnbAmmo(ownRaw, player.id, duration);
+      entry.gauges.push({
+        id: 'gnb-ammo',
+        name: '晶壤',
+        unit: 'stacks',
+        max: GNB.max,
+        points: gnb.points,
+        maxPoints: gnb.maxPoints,
+      });
     } else if (player.job === 'WHM') {
       const whm = generateWhmLilies(ownRaw, duration);
       entry.gauges.push({
@@ -657,7 +998,9 @@ export function resourcesAt(resources, playerId, time) {
     id: gauge.id,
     name: gauge.name,
     unit: gauge.unit,
-    max: gauge.max,
+    max: gauge.maxPoints
+      ? valueAt(gauge.maxPoints, time) ?? gauge.max
+      : gauge.max,
     value: valueAt(gauge.points, time),
   }));
   const statuses = entry.statuses

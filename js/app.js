@@ -334,7 +334,7 @@ function topbarHtml() {
 function footerHtml() {
   return `<footer class="site-footer">
     <div class="footer-inner">
-      <p>RiccoHealer v0.7.0 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
+      <p>RiccoHealer v0.7.1 · 非官方 FFXIV 复盘工具 · 与 Square Enix / FF Logs 无关联</p>
       <p class="footer-links">
         <a href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="${GITHUB_URL}/blob/main/README.md" target="_blank" rel="noopener noreferrer">使用说明</a>
@@ -1136,11 +1136,20 @@ function playerHoverHtml(player, time, contextNote = '') {
 
   const unsupported =
     !snapshot.gauges.length && !snapshot.cards?.length && !snapshot.statuses.length;
+  const tankNote =
+    player.job === 'WAR'
+      ? '兽魂按施法顺序与 Buff 模拟；FF Logs 也不会返回队友的精确量谱。'
+      : player.job === 'DRK'
+        ? '暗血按施法顺序与 Buff 模拟；嗜血期间按 GCD 施法近似 +10；FF Logs 也不会返回队友的精确量谱。'
+        : player.job === 'GNB'
+          ? '晶壤按施法 / 状态事件模拟；7.4+ 血壤期间上限为 6；FF Logs 也不会返回队友的精确量谱。'
+          : '';
   const note = unsupported
     ? '该职业的资源模拟暂未覆盖；FF Logs 也不会返回队友的精确量谱。'
     : player.job === 'AST'
       ? '奥秘卡按抽卡 / 出卡技能模拟；初始手牌为近似值。'
-      : '量谱来自施法 / 治疗事件模拟；FF Logs 也不会返回队友的精确量谱。';
+      : tankNote ||
+        '量谱来自施法 / 治疗事件模拟；FF Logs 也不会返回队友的精确量谱。';
 
   return `<div class="tl-hover-head">
       <strong>${fmtTime(time)}</strong>
@@ -1406,7 +1415,7 @@ function detailOverviewHtml(analysis) {
         <li>点击机制后，右侧按命中玩家列出状态减伤、技能前后血量与盾量；血量 / 盾量来自 FF Logs 资源快照，技能前数值由技能后快照加回本次伤害与盾吸收得到。</li>
         <li>悬停团队减伤行查看该时刻实际生效的减伤与覆盖人数；悬停玩家名行查看职业资源，悬停技能行查看技能详情与当前覆盖 / 冷却状态。</li>
         <li>页面滚动到玩家技能区时，顶部战斗阶段、Boss 读条、机制伤害、团队减伤固定在导航栏下方，不会随表格滚走。</li>
-        <li>职业资源模拟目前覆盖学者（以太超流 / 异想以太）、白魔（治疗百合 / 血百合）、占星（卡牌 / 王冠）、贤者（蛇胆）与骑士（忠义值）；其他职业会显示未覆盖提示。</li>
+        <li>职业资源模拟目前覆盖学者（以太超流 / 异想以太）、白魔（治疗百合 / 血百合）、占星（卡牌 / 王冠）、贤者（蛇胆）；坦克覆盖骑士（忠义值）、战士（兽魂）、暗黑骑士（暗血）与绝枪战士（晶壤）；其他输出职业会显示未覆盖提示。</li>
         <li>技能行条形按战报等级对应数据绘制覆盖 / 持续与冷却时间。</li>
         <li>Boss 身上的玩家减益（如雪仇、牵制、昏乱）会算作全体覆盖。</li>
         <li>实际减伤率 =（原始伤害 − 实际伤害）/ 原始伤害，包含护盾吸收。</li>

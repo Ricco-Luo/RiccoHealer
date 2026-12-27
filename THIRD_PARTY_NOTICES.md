@@ -73,7 +73,7 @@ SOFTWARE.
 - **xivanalysis/xivanalysis**
   - 参考版本提交：`449ae54a6296c66d513c56b3e93de522b8dcddf9`
   - 许可证：MIT（Copyright (c) 2018 Saxon Landers & contributors）
-  - 参考内容：学者、白魔、占星、贤者、骑士的量谱 / 资源模拟规则；FF Logs `gaugeUpdate` 只记录上传者本人的判断依据。
+  - 参考内容：学者、白魔、占星、贤者、骑士、战士、暗黑骑士、绝枪战士的量谱 / 资源模拟规则；FF Logs `gaugeUpdate` 只记录上传者本人的判断依据。
   - 仓库：https://github.com/xivanalysis/xivanalysis
   - 本项目按其规则重新实现了资源模拟，没有将 xivanalysis 应用源码引入页面。
 

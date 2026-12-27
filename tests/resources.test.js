@@ -31,7 +31,7 @@ const pld = {
   role: 'tank',
 };
 
-test('演示战报为玩家行提供以太超流、异想以太、忠义值与异想联结消耗', () => {
+test('演示战报为玩家行提供以太超流、异想以太、忠义值、兽魂与异想联结消耗', () => {
   const analysis = analyzeFight(buildDemoRaw(gameData), gameData);
 
   assert.deepEqual(
@@ -50,6 +50,14 @@ test('演示战报为玩家行提供以太超流、异想以太、忠义值与�
       gauge.value,
     ]),
     [['忠义值', 35]]
+  );
+  assert.deepEqual(
+    resourcesAt(analysis.resources, 4, 82).gauges.map((gauge) => [
+      gauge.name,
+      gauge.value,
+      gauge.max,
+    ]),
+    [['兽魂', 30, 100]]
   );
   assert.equal(resourcesAt(analysis.resources, 1, 100.5).gauges[1].value, 40);
   assert.equal(resourcesAt(analysis.resources, 1, 101.5).gauges[1].value, 30);
@@ -229,4 +237,238 @@ test('占星按抽卡/出卡技能模拟三张卡与王冠，初始手牌用近�
     ['战争神之枪', '空', '河流神之瓶', '空']
   );
   assert.equal(resourcesAt(resources, 3, 5).supported, true);
+});
+
+test('战士兽魂按连击与战嚎累计，裂石飞环消耗 50，原初的解放期间免费', () => {
+  const war = {
+    id: 4,
+    name: 'Mira',
+    job: 'WAR',
+    jobName: '战士',
+    role: 'tank',
+  };
+  const raw = makeRaw({
+    actors: [{ id: 4, name: 'Mira', type: 'Player', subType: 'Warrior' }],
+    casts: [
+      { type: 'cast', timestamp: 1000, sourceID: 4, targetID: 999, abilityGameID: 31 },
+      { type: 'cast', timestamp: 2000, sourceID: 4, targetID: 999, abilityGameID: 37 },
+      { type: 'cast', timestamp: 3000, sourceID: 4, targetID: 999, abilityGameID: 45 },
+      { type: 'cast', timestamp: 4000, sourceID: 4, targetID: 4, abilityGameID: 52 },
+      { type: 'cast', timestamp: 5000, sourceID: 4, targetID: 999, abilityGameID: 3549 },
+      { type: 'cast', timestamp: 10_000, sourceID: 4, targetID: 999, abilityGameID: 31 },
+      { type: 'cast', timestamp: 11_000, sourceID: 4, targetID: 999, abilityGameID: 37 },
+      { type: 'cast', timestamp: 12_000, sourceID: 4, targetID: 999, abilityGameID: 42 },
+      { type: 'cast', timestamp: 21_000, sourceID: 4, targetID: 999, abilityGameID: 3549 },
+      { type: 'cast', timestamp: 22_000, sourceID: 4, targetID: 999, abilityGameID: 3549 },
+      { type: 'cast', timestamp: 36_000, sourceID: 4, targetID: 999, abilityGameID: 3549 },
+    ],
+    buffs: [
+      {
+        type: 'applybuff',
+        timestamp: 20_000,
+        sourceID: 4,
+        targetID: 4,
+        abilityGameID: STATUS_OFFSET + 1177,
+      },
+      {
+        type: 'removebuffstack',
+        timestamp: 21_500,
+        sourceID: 4,
+        targetID: 4,
+        abilityGameID: STATUS_OFFSET + 1177,
+      },
+      {
+        type: 'removebuff',
+        timestamp: 35_000,
+        sourceID: 4,
+        targetID: 4,
+        abilityGameID: STATUS_OFFSET + 1177,
+      },
+    ],
+  });
+  const resources = buildResources(raw, [war], gameData);
+  assert.equal(resourcesAt(resources, 4, 3.5).gauges[0].value, 20);
+  assert.equal(resourcesAt(resources, 4, 4.5).gauges[0].value, 70);
+  assert.equal(resourcesAt(resources, 4, 5.5).gauges[0].value, 20);
+  assert.equal(resourcesAt(resources, 4, 12.5).gauges[0].value, 50);
+  assert.equal(resourcesAt(resources, 4, 21.5).gauges[0].value, 50);
+  assert.equal(resourcesAt(resources, 4, 22.5).gauges[0].value, 50);
+  assert.equal(resourcesAt(resources, 4, 30.5).gauges[0].value, 50);
+  assert.equal(resourcesAt(resources, 4, 36.5).gauges[0].value, 0);
+});
+
+test('坦克连击缺少前置动作时不发资源，保留连击的 GCD 不打断连击', () => {
+  const war = {
+    id: 4,
+    name: 'Mira',
+    job: 'WAR',
+    jobName: '战士',
+    role: 'tank',
+  };
+  const raw = makeRaw({
+    actors: [{ id: 4, name: 'Mira', type: 'Player', subType: 'Warrior' }],
+    casts: [
+      { type: 'cast', timestamp: 1000, sourceID: 4, targetID: 999, abilityGameID: 37 },
+      { type: 'cast', timestamp: 2000, sourceID: 4, targetID: 999, abilityGameID: 42 },
+      { type: 'cast', timestamp: 3000, sourceID: 4, targetID: 999, abilityGameID: 31 },
+      { type: 'cast', timestamp: 4000, sourceID: 4, targetID: 999, abilityGameID: 3549 },
+      { type: 'cast', timestamp: 5000, sourceID: 4, targetID: 999, abilityGameID: 37 },
+    ],
+  });
+  const resources = buildResources(raw, [war], gameData);
+  assert.equal(resourcesAt(resources, 4, 2.5).gauges[0].value, 0);
+  assert.equal(resourcesAt(resources, 4, 5.5).gauges[0].value, 10);
+});
+
+test('暗骑暗血按噬魂斩/刚魂连击 +20，血乱期间无需暗血且按 GCD 施法回 10', () => {
+  const drk = {
+    id: 5,
+    name: 'Nox',
+    job: 'DRK',
+    jobName: '暗黑骑士',
+    role: 'tank',
+  };
+  const raw = makeRaw({
+    actors: [{ id: 5, name: 'Nox', type: 'Player', subType: 'DarkKnight' }],
+    casts: [
+      { type: 'cast', timestamp: 1000, sourceID: 5, targetID: 999, abilityGameID: 3617 },
+      { type: 'cast', timestamp: 2000, sourceID: 5, targetID: 999, abilityGameID: 3623 },
+      { type: 'cast', timestamp: 3000, sourceID: 5, targetID: 999, abilityGameID: 3632 },
+      { type: 'cast', timestamp: 4000, sourceID: 5, targetID: 999, abilityGameID: 7392 },
+      { type: 'cast', timestamp: 11_000, sourceID: 5, targetID: 999, abilityGameID: 7392 },
+      { type: 'cast', timestamp: 12_000, sourceID: 5, targetID: 999, abilityGameID: 3617 },
+      { type: 'cast', timestamp: 13_000, sourceID: 5, targetID: 999, abilityGameID: 3623 },
+      { type: 'cast', timestamp: 14_000, sourceID: 5, targetID: 999, abilityGameID: 3632 },
+    ],
+    buffs: [
+      {
+        type: 'applybuff',
+        timestamp: 10_000,
+        sourceID: 5,
+        targetID: 5,
+        abilityGameID: STATUS_OFFSET + 742,
+      },
+      {
+        type: 'applybuff',
+        timestamp: 10_000,
+        sourceID: 5,
+        targetID: 5,
+        abilityGameID: STATUS_OFFSET + 3836,
+      },
+      {
+        type: 'removebuff',
+        timestamp: 25_000,
+        sourceID: 5,
+        targetID: 5,
+        abilityGameID: STATUS_OFFSET + 742,
+      },
+      {
+        type: 'removebuff',
+        timestamp: 25_000,
+        sourceID: 5,
+        targetID: 5,
+        abilityGameID: STATUS_OFFSET + 3836,
+      },
+    ],
+  });
+  const resources = buildResources(raw, [drk], gameData);
+  assert.equal(resourcesAt(resources, 5, 3.5).gauges[0].value, 20);
+  assert.equal(resourcesAt(resources, 5, 4.5).gauges[0].value, 0);
+  assert.equal(resourcesAt(resources, 5, 11.5).gauges[0].value, 10);
+  assert.equal(resourcesAt(resources, 5, 14.5).gauges[0].value, 60);
+});
+
+test('绝枪 7.4+ 晶壤通过血壤状态提高上限到 6 并 +3，结束后回落到 3', () => {
+  const gnb = {
+    id: 6,
+    name: 'Aria',
+    job: 'GNB',
+    jobName: '绝枪战士',
+    role: 'tank',
+  };
+  const raw = makeRaw({
+    actors: [{ id: 6, name: 'Aria', type: 'Player', subType: 'Gunbreaker' }],
+    casts: [
+      { type: 'cast', timestamp: 1000, sourceID: 6, targetID: 999, abilityGameID: 16137 },
+      { type: 'cast', timestamp: 2000, sourceID: 6, targetID: 999, abilityGameID: 16139 },
+      { type: 'cast', timestamp: 3000, sourceID: 6, targetID: 999, abilityGameID: 16145 },
+      { type: 'cast', timestamp: 4000, sourceID: 6, targetID: 999, abilityGameID: 16162 },
+      { type: 'cast', timestamp: 10_000, sourceID: 6, targetID: 6, abilityGameID: 16164 },
+      { type: 'cast', timestamp: 12_000, sourceID: 6, targetID: 999, abilityGameID: 16137 },
+      { type: 'cast', timestamp: 13_000, sourceID: 6, targetID: 999, abilityGameID: 16139 },
+      { type: 'cast', timestamp: 14_000, sourceID: 6, targetID: 999, abilityGameID: 16145 },
+      { type: 'cast', timestamp: 21_000, sourceID: 6, targetID: 999, abilityGameID: 25760 },
+      { type: 'cast', timestamp: 22_000, sourceID: 6, targetID: 999, abilityGameID: 16162 },
+    ],
+    buffs: [
+      {
+        type: 'applybuff',
+        timestamp: 10_500,
+        sourceID: 6,
+        targetID: 6,
+        abilityGameID: STATUS_OFFSET + 5051,
+      },
+      {
+        type: 'removebuff',
+        timestamp: 20_000,
+        sourceID: 6,
+        targetID: 6,
+        abilityGameID: STATUS_OFFSET + 5051,
+      },
+    ],
+  });
+  raw.report.startTime = 1_800_000_000_000;
+  const resources = buildResources(raw, [gnb], gameData);
+  assert.deepEqual(
+    [
+      resourcesAt(resources, 6, 10.25).gauges[0].value,
+      resourcesAt(resources, 6, 10.25).gauges[0].max,
+    ],
+    [0, 3]
+  );
+  assert.deepEqual(
+    [
+      resourcesAt(resources, 6, 10.75).gauges[0].value,
+      resourcesAt(resources, 6, 10.75).gauges[0].max,
+    ],
+    [3, 6]
+  );
+  assert.deepEqual(
+    [
+      resourcesAt(resources, 6, 14.5).gauges[0].value,
+      resourcesAt(resources, 6, 14.5).gauges[0].max,
+    ],
+    [4, 6]
+  );
+  assert.deepEqual(
+    [
+      resourcesAt(resources, 6, 20.5).gauges[0].value,
+      resourcesAt(resources, 6, 20.5).gauges[0].max,
+    ],
+    [3, 3]
+  );
+  assert.equal(resourcesAt(resources, 6, 21.5).gauges[0].value, 1);
+  assert.equal(resourcesAt(resources, 6, 22.5).gauges[0].value, 0);
+});
+
+test('绝枪 7.1–7.3 的血壤直接 +3，倍攻只消耗 1 发', () => {
+  const gnb = {
+    id: 6,
+    name: 'Aria',
+    job: 'GNB',
+    jobName: '绝枪战士',
+    role: 'tank',
+  };
+  const raw = makeRaw({
+    actors: [{ id: 6, name: 'Aria', type: 'Player', subType: 'Gunbreaker' }],
+    casts: [
+      { type: 'cast', timestamp: 10_000, sourceID: 6, targetID: 6, abilityGameID: 16164 },
+      { type: 'cast', timestamp: 11_000, sourceID: 6, targetID: 999, abilityGameID: 25760 },
+    ],
+  });
+  raw.report.startTime = Date.UTC(2025, 5, 1);
+  const resources = buildResources(raw, [gnb], gameData);
+  assert.equal(resourcesAt(resources, 6, 10.5).gauges[0].value, 3);
+  assert.equal(resourcesAt(resources, 6, 10.5).gauges[0].max, 3);
+  assert.equal(resourcesAt(resources, 6, 11.5).gauges[0].value, 2);
 });
